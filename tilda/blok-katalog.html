@@ -1,0 +1,193 @@
+<!-- Kurul: каталог — разделы и страницы товаров (вместо блока каталога Тильды) --> <style>
+.krl-cv{display:none;font-family:Inter,Arial,sans-serif;color:#0F172A;-webkit-font-smoothing:antialiased;padding:8px 0 28px;min-height:70vh}
+.krl-cv *{box-sizing:border-box}
+html.krl-view .krl-cv{display:block}
+.krl-pp__desc{white-space:pre-line}
+.krl-cv__subs{margin-top:-4px}
+.krl-cv__subs a{font-size:13px!important}
+.krl-cv__more{display:block;margin:22px auto 0;height:48px;padding:0 28px;border:2px solid #1D4ED8;border-radius:12px;background:#fff;color:#1D4ED8;font:700 15px Inter,Arial,sans-serif;cursor:pointer}
+html.krl-view .krl-hero,html.krl-view .krl-home,html.krl-view .krl-pro,html.krl-view .krl-how{display:none!important}
+.krl-cv__in{max-width:1200px;margin:0 auto;padding:0 16px}
+.krl-cv__bc{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:14px;color:#64748B;margin:14px 0 8px}
+.krl-cv__bc a{color:#1D4ED8!important;text-decoration:none!important;font-weight:600}
+.krl-cv__hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.krl-cv__hd h1{margin:0;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
+.krl-cv__hd span{font-size:15px;color:#64748B}
+.krl-cv__tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:0 16px 4px}
+.krl-cv__tabs::-webkit-scrollbar,.krl-pp__sim::-webkit-scrollbar{display:none}
+.krl-cv__tabs a{flex:0 0 auto;height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;background:#F1F5FB;color:#0F172A!important;font-size:14px;font-weight:600;text-decoration:none!important;white-space:nowrap}
+.krl-cv__tabs a.on{background:#1D4ED8;color:#fff!important}
+.krl-cv__bar{display:flex;justify-content:flex-end;margin:0 0 12px}
+.krl-cv__bar select{height:40px;border:1px solid #E2E8F0;border-radius:12px;padding:0 12px;font:500 14px Inter,Arial,sans-serif;color:#0F172A;background:#fff}
+.krl-cv__grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.krl-cv__c{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:12px;display:flex;flex-direction:column;cursor:pointer;text-decoration:none!important;color:#0F172A!important}
+.krl-cv__ph{height:160px;display:flex;align-items:center;justify-content:center}
+.krl-cv__ph img{max-width:100%;max-height:160px;object-fit:contain}
+.krl-cv__c p{font-size:14px;line-height:1.3;margin:10px 0 8px;height:55px;overflow:hidden}
+.krl-cv__c b{font-size:19px;margin-top:auto}
+.krl-cv__c button{margin-top:10px;height:42px;border:0;border-radius:11px;background:#1D4ED8;color:#fff;font:700 15px Inter,Arial,sans-serif;cursor:pointer}
+.krl-cv__c button.ok,.krl-pp__buy.ok{background:#16A34A}
+.krl-cv__none{padding:22px;border-radius:16px;background:#F1F5FB;font-size:15px;line-height:1.5}
+.krl-cv__none a{color:#16A34A!important;font-weight:700}
+.krl-cv__back{display:inline-flex;align-items:center;gap:6px;margin-top:22px;height:46px;padding:0 18px;border-radius:13px;border:1px solid #DCE3EE;background:#fff;color:#0F172A!important;font-weight:700;font-size:15px;text-decoration:none!important}
+/* product page */
+.krl-pp__g{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.krl-pp__img{background:#fff;border:1px solid #E2E8F0;border-radius:20px;height:440px;display:flex;align-items:center;justify-content:center;padding:20px}
+.krl-pp__img{position:relative;overflow:hidden}.krl-pp__img img{position:absolute;top:20px;left:20px;width:calc(100% - 40px)!important;height:calc(100% - 40px)!important;max-width:none!important;max-height:none!important;object-fit:contain}
+.krl-pp h1{margin:0 0 8px;font-size:28px;line-height:1.2;font-weight:800;letter-spacing:-.01em}
+.krl-pp__meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px;color:#64748B;margin-bottom:16px}
+.krl-pp__share{border:0;background:none;padding:0;font:600 14px Inter,Arial,sans-serif;color:#1D4ED8;cursor:pointer}
+.krl-pp__price{display:flex;align-items:baseline;gap:8px;margin:0 0 14px}
+.krl-pp__price b{font-size:34px;font-weight:800;letter-spacing:-.02em}
+.krl-pp__price span{font-size:15px;color:#64748B}
+.krl-pp__row{display:flex;gap:10px;align-items:stretch}
+.krl-pp__qty{display:flex;align-items:center;border:1px solid #DCE3EE;border-radius:14px;overflow:hidden;background:#fff}
+.krl-pp__qty button{width:46px;height:54px;border:0;background:#F8FAFC;font-size:22px;color:#0F172A;cursor:pointer}
+.krl-pp__qty input{width:52px;height:54px;border:0;text-align:center;font:700 17px Inter,Arial,sans-serif;color:#0F172A;-moz-appearance:textfield}
+.krl-pp__qty input::-webkit-outer-spin-button,.krl-pp__qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.krl-pp__buy{flex:1;height:56px;border:0;border-radius:14px;background:#1D4ED8;color:#fff;font:700 16px Inter,Arial,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.krl-pp__buy small{font-weight:500;font-size:13px;opacity:.85}
+.krl-pp__info{margin:16px 0 0;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden}
+.krl-pp__info div{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-top:1px solid #EEF2F7;font-size:14px;line-height:1.4;color:#334155}
+.krl-pp__info div:first-child{border-top:0}
+.krl-pp__info i{font-style:normal;font-size:18px;line-height:1}
+.krl-pp__info b{color:#0F172A}
+.krl-pp__calc{margin-top:14px;padding:16px;border-radius:16px;background:#0B1530;color:#fff;background-image:radial-gradient(70% 100% at 100% 0%,rgba(37,99,235,.55),transparent 60%)}
+.krl-pp__calc b{display:block;font-size:17px;margin-bottom:4px}
+.krl-pp__calc span{display:block;font-size:14px;color:#CBD5E1;margin-bottom:12px}
+.krl-pp__calc a{display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;background:#22C55E;color:#fff!important;font-weight:700;font-size:15px;text-decoration:none!important}
+.krl-pp h2{font-size:22px;font-weight:800;margin:30px 0 12px;letter-spacing:-.01em}
+.krl-pp__desc{font-size:16px;line-height:1.6;color:#334155;margin:0;max-width:760px}
+.krl-pp__tbl{width:100%;max-width:760px;border-collapse:collapse;font-size:15px}
+.krl-pp__tbl td{padding:11px 0;border-bottom:1px dashed #DCE3EE;vertical-align:top}
+.krl-pp__tbl td:first-child{color:#64748B;width:45%;padding-right:12px}
+.krl-pp__sim{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 6px}
+.krl-pp__sim .krl-cv__c{flex:0 0 190px}
+@media (max-width:760px){.krl-cv__grid{grid-template-columns:repeat(2,1fr);gap:10px}.krl-cv__c{padding:10px}.krl-cv__ph{height:120px}.krl-cv__ph img{max-height:120px}
+.krl-cv__c p{font-size:13px;height:51px}.krl-cv__c b{font-size:18px}.krl-cv__c button{height:38px;font-size:14px}.krl-cv__hd h1{font-size:26px}
+.krl-pp__g{grid-template-columns:1fr;gap:16px}.krl-pp__img{height:300px}.krl-pp h1{font-size:23px}.krl-pp__price b{font-size:30px}.krl-pp__sim .krl-cv__c{flex-basis:160px}}
+.krl-dl{display:block}.krl-dl+.krl-dl{margin-top:8px}.krl-dl b{white-space:nowrap}
+</style> <script>
+(function(){
+var C=["Сухие смеси", "Гипсокартон и профиль", "Утеплители и изоляция", "Плиты ОСП, фанера, ДСП", "Краски и инструмент", "Арматура и металл", "Водопровод"];
+var P=[["KRL-001","Ротбанд штукатурка гипсовая универсальная, 30 кг",720,0,"stor3763-3863-4238-a166-333130306233/3b43411c57545ad4a565b923d4553a93.jpg","Гипсовая штукатурка для ручного выравнивания стен и потолков в сухих помещениях. Слой до 5 см за один проход.","726100590514","KNAUF","шт"],["KRL-002","Цемент Хайдельберг М-450 ЦЕМ II/А-Ш 42,5 Н, 50 кг",480,0,"stor3666-6337-4631-b938-383964653331/a553fab9ba31ea4179058e3552d20196.jpg","Шлакопортландцемент для фундаментов, стяжки, кладочных и штукатурных растворов.","532716548384","Heidelberg","шт"],["KRL-003","Горизонт наливной пол, 25 кг",590,0,"stor3862-3939-4139-b765-366265643635/5008ac5dc6b97346867cb4a585ac5e0d.jpg","Самовыравнивающаяся смесь: ровное основание под ламинат, линолеум и плитку.","743522838314","Горизонт","шт"],["KRL-004","СЭТ 301 клей для керамогранита, 25 кг",815,0,"stor6135-3264-4237-b033-613734396334/0925bc12266c8c75ff2e77838e7cbc94.jpg","Клей повышенной фиксации для керамогранита и крупной плитки на пол и стены.","671751693384","СЭТ","шт"],["KRL-005","UNIPLASTER М100 штукатурка цементная, 25 кг",860,0,"stor3138-6564-4565-a538-383336643232/42a27cb1132743596c9c8529ae6369a2.jpg","Цементная штукатурка для фасадов, санузлов и других влажных зон.","908079332964","UNIPLASTER","шт"],["KRL-006","Уют шпатлёвка гипсовая, 25 кг",980,0,"stor3164-3666-4536-b138-303032626633/98e169372eb65ee518899810d4357a7a.jpg","Финишная шпаклёвка: гладкая поверхность под покраску и обои.","380428062674","Уют","шт"],["KRL-007","GRENDER штукатурка гипсовая, 30 кг",835,0,"stor3335-3737-4933-b732-373565633065/8bab4c36e444097ba25583d392d59e71.jpg","Гипсовая штукатурка с перлитом для ручного и машинного нанесения.","211808396294","GRENDER","шт"],["KRL-008","Крепость клей плиточный, 25 кг",550,0,"stor3761-3463-4930-a630-393439363430/da0545e56429efe57405f319fd56ce8d.jpg","Цементный клей для керамической плитки внутри помещений.","952223033554","Крепость","шт"],["KRL-009","СЭТ 307 клей для пеноплэкса и базальта, 25 кг",1300,0,"stor3033-3334-4863-b166-653734626635/aec646dfa2d255eb6d330b874e8af661.jpg","Приклеивает плиты утеплителя и служит базовым армирующим слоем на фасаде.","895050412494","СЭТ","шт"],["KRL-010","Песок в мешке, 40 кг",75,0,"stor3635-3837-4564-a662-346263316232/0a31ef61b115b970d0e333ef8326062b.jpg","Строительный песок в мешках: удобно поднять на этаж без лишнего мусора.","666129392044","","шт"],["KRL-011","Гипсокартон ГКЛВ 12,5 мм KNAUF Капчагай",755,1,"stor3635-3132-4564-b935-343632353934/dd6dcab65a7b97647bec4f11679f449a.jpg","Влагостойкий лист для ванных, кухонь и санузлов.","731375975234","KNAUF","лист"],["KRL-012","Профиль 60/27 0,32 Сталкер",110,1,"stor3534-3635-4163-b431-356239663862/2f80b91c13e3101ca171812049e1e060.jpg","Основной профиль каркаса для подвесных потолков и облицовки стен.","110160213614","Сталкер","шт"],["KRL-013","Гипсокартон ГКЛ 12,5 мм KNAUF Капчагай",675,1,"stor6362-3631-4539-b934-616532356432/a6ef27eda905a1376d11407ee9ca9577.jpg","Стандартный лист для перегородок и обшивки стен в сухих помещениях.","472974041644","KNAUF","лист"],["KRL-014","Профиль 28/27 0,35 Сталкер",123,1,"stor6635-3763-4030-b236-366363363164/566e38ba37defc51fa9e8664b5a6412a.jpg","Направляющий профиль: крепится по периметру, в него заводят профиль 60/27.","983378983534","Сталкер","шт"],["KRL-015","Гипсокартон ГКЛ 9,5 мм KNAUF Капчагай",590,1,"stor6362-3631-4539-b934-616532356432/a6ef27eda905a1376d11407ee9ca9577.jpg","Облегчённый лист для потолков и изогнутых конструкций.","919769049314","KNAUF","лист"],["KRL-016","Подвес для ГКЛ 0,8 мм",11,1,"stor6366-3964-4231-b432-646337636566/b927c9050416c06c2b316fb136afc6aa.jpg","Прямой подвес: крепит потолочный профиль к перекрытию.","252024025844","","шт"],["KRL-017","Уголок перфорированный с серпянкой, 7 см",60,1,"stor3361-3230-4961-b938-386330306230/512a828f27450293cf4e7b12a1924fc3.jpg","Защищает внешние углы и откосы от сколов, сетка держит шпаклёвку.","823424411874","","шт"],["KRL-018","Серпянка 5×9000",74,1,"stor3335-3563-4464-a532-373065613064/c51ce754ef61b4dc65c86d3d74a48121.jpg","Самоклеящаяся лента для армирования швов между листами.","999743167884","","шт"],["KRL-019","Пеноплэкс 50 мм 585×1185",325,2,"stor3436-3138-4036-b136-623462626634/d2d3cadfc0da73a36af40d8c3562b7eb.jpg","Экструдированный пенополистирол для фундамента, пола и стен. Не впитывает влагу.","359430321974","Пеноплэкс","шт"],["KRL-020","Плиты Тизол ЕВРО ФАСАД 120 (1000×600×50), 6 шт",3000,2,"stor3034-3334-4537-b365-636236663865/8dc4e71cfd41f7069cfff7c558183716.jpg","Плиты из каменной ваты для фасадов под тонкую штукатурку. Не горят.","375041903834","Тизол","упаковку"],["KRL-021","Пена AKFIX 805 PROF",520,2,"stor3930-3637-4331-a437-313965653230/99615d468aef42c3fafcfd49ef9cd948.jpg","Профессиональная монтажная пена под пистолет для окон и дверей.","229521962304","AKFIX","шт"],["KRL-022","Утеплитель Тёплый Дом 50×1220×5490 (13,4 м²)",1600,2,"stor3735-6231-4563-b139-613037343463/b5c21b689888ba61389dd4e4e735165e.jpg","Рулонный утеплитель для мансард, перекрытий и каркасных стен.","703607509294","Тёплый Дом","шт"],["KRL-023","Влаго-ветрозащитная мембрана SKIPTON 1,6×35 м²",720,2,"stor3831-6236-4661-b833-353239366335/70a9263ad9b5fa08e13d549360517523.jpg","Защищает утеплитель от ветра и влаги в кровле и каркасных стенах.","875471206414","SKIPTON","шт"],["KRL-024","Пеноплэкс 30 мм 585×1185",200,2,"stor3436-3138-4036-b136-623462626634/d2d3cadfc0da73a36af40d8c3562b7eb.jpg","Тонкие плиты для тёплого пола, лоджий и откосов.","503223608454","Пеноплэкс","шт"],["KRL-025","Мастика битумная изоляционная Империал, 12 кг",2100,2,"stor3230-3937-4066-b030-646363373635/5a59b6be6fc6bdb69abfc3f7292ed385.jpg","Гидроизоляция фундаментов, подвалов и плоской кровли.","218549444534","Империал","шт"],["KRL-026","Шумозащита TERRA 1250×610×50",1760,2,"stor3235-3231-4335-a362-303363336531/a4d754964dc5d78c74a48412c77589f6.jpg","Звукоизоляционные плиты для перегородок и межэтажных перекрытий.","827840486104","TERRA","упаковку"],["KRL-027","Пена монтажная бытовая Enki 30+",300,2,"stor3930-3637-4331-a437-313965653230/99615d468aef42c3fafcfd49ef9cd948.jpg","Бытовая пена с трубочкой для мелкого ремонта и заделки щелей.","233949578414","Enki","шт"],["KRL-028","Сетка стеклотканевая Fiberglass 1×45",1750,2,"stor3430-3836-4130-a464-383339353562/459a63bcf73fd914b54c4ffc3165e1d3.jpg","Армирующая сетка для фасадной штукатурки и выравнивающих слоёв.","659469075094","","рулон"],["KRL-029","ОСП-3 12×1250×2500",1110,3,"stor6162-3865-4637-a266-326433353837/8cc210c9fec98086dd2f1707a71491a6.jpg","Влагостойкая плита для черновых полов, обшивки стен и кровли.","939827383044","","шт"],["KRL-030","Фанера ламинированная 18×2440×1220",3590,3,"stor3432-3832-4934-b339-666532346263/b607cb76a7a2d9ca47b895da87e1ed5b.jpg","Фанера с плёночным покрытием для многоразовой опалубки.","203844352624","","шт"],["KRL-031","ОСП-3 9×1250×2500",850,3,"stor3534-6131-4332-b433-333262313066/8ad03a813a43d50d178ffe2c2bda51e5.jpg","Плита для обшивки каркаса, стен и сплошной обрешётки кровли.","967736631674","","шт"],["KRL-032","Фанера 12×2440×1220 хв. ш2 ФСФ",1907,3,"stor6638-6461-4333-b932-373239393466/d4f2cabb66043fea19be4b23f10469d3.jpg","Хвойная влагостойкая фанера для строительных работ.","723891195624","","шт"],["KRL-033","ДВП 3,2×1700×2745 твёрдая",460,3,"stor6636-3364-4735-a465-336135333338/43cd95326a25c2075f85f9fe1b8fa358.jpg","Тонкий лист для выравнивания пола под линолеум и задников мебели.","261897795904","","шт"],["KRL-034","ОСП-3 18×1250×2500",1630,3,"stor3534-6131-4332-b433-333262313066/8ad03a813a43d50d178ffe2c2bda51e5.jpg","Толстая плита для полов по лагам и опалубки.","515211755484","","шт"],["KRL-035","ДСП шлифованная 16×1750×3500 Муром",2100,3,"stor6466-3731-4734-a266-386534613238/75d735c54ebfd902fc5b7d0ffb0634ad.jpg","Шлифованная плита для перегородок, полок и черновой мебели.","493427283464","Муром","шт"],["KRL-036","АРКТИК 15 кг моющаяся в/д краска, морозостойкая",2150,4,"stor3130-3664-4030-a339-653265663238/43fda75e8003ee3a3450576ce401dce3.jpg","Моющаяся краска для стен и потолков. Не боится заморозки при хранении и перевозке.","805724174114","АРКТИК","шт"],["KRL-037","ВД-краска BAZA LUX CAPITAL фасадная, 14 кг",1400,4,"stor6337-6135-4137-a130-316262666262/072647b50d6aa973349f364469898952.jpg","Краска для наружных работ по штукатурке и бетону.","467907019074","BAZA LUX","шт"],["KRL-038","Валик Эксперт Тигр 240 мм полиакрил, Акор",310,4,"stor6539-3864-4037-b262-663962396531/2efc2ce65170595bfdc0cb2028d1ad97.jpg","Валик для водно-дисперсионных красок на гладких и фактурных стенах.","694320925834","Акор","шт"],["KRL-039","ВД-краска BAZA LUX Стандарт моющаяся, 24 кг",1800,4,"stor3461-3735-4237-a131-663634633333/a6da5f99107d4dba3c1122547b81fe24.jpg","Краска для жилых комнат и коридоров, выдерживает влажную уборку.","487529650564","BAZA LUX","шт"],["KRL-040","АРКТИК 7 кг моющаяся в/д краска, морозостойкая",1100,4,"stor6630-6639-4639-b933-353662663839/bbfe31effdd7fd39d4def7ac32e2d478.jpg","Та же краска в фасовке для одной комнаты.","923654656754","АРКТИК","шт"],["KRL-041","ВД-краска BAZA LUX Стандарт протирающаяся, 14 кг",800,4,"stor3865-6466-4961-a265-356332313032/b93f7267bf3fa56869ecf04e5da3b498.jpg","Экономичный вариант для потолков и подсобных помещений.","233521330224","BAZA LUX","шт"],["KRL-042","Валик 200 мм OSKAR",74,4,"stor3836-3366-4637-a434-633565306336/01ed8157d84ca109988cfe661ecbb430.jpg","Недорогой валик для грунтовки и покраски.","708490931524","OSKAR","шт"],["KRL-043","Арматура № 12 А500С",65,5,"stor3263-3036-4665-a533-363335663561/d767a52d267e66078c7aeafe7fc7490a.jpg","Рифлёная арматура для фундаментов, плит и колонн. 1 м ≈ 0,89 кг.","387241390344","","погонный метр"],["KRL-044","Катанка 6,5",72,5,"stor6563-3830-4562-b337-623362646461/9eecb3d18bbff724506903fbc781e0eb.jpg","Гладкая проволока для хомутов и вязки каркасов.","886068205454","","кг"],["KRL-045","Арм № 12 (Бишкек)",54,5,"stor6264-6530-4133-b131-303833346164/5c8d3efd5a86a9dcdab205d2d5c552e0.jpg","Арматура местного производства, продаётся погонными метрами.","620566249114","","погонный метр"],["KRL-046","Арматура № 14 А500С",87,5,"stor6530-3933-4132-b137-393961616337/9384250f08d291e2a272b94355ce8b5f.jpg","Для нагруженных фундаментов и перекрытий. 1 м ≈ 1,21 кг.","713683876034","","погонный метр"],["KRL-047","Арматура № 10 А500С",46,5,"stor3562-3534-4730-a130-653763383333/39c0ebd0d30d657655564c146b52f6d5.jpg","Для ленточных фундаментов и армопоясов. 1 м ≈ 0,62 кг.","677893083434","","погонный метр"],["KRL-048","Ванночки для арматуры д25",86,5,"stor3236-6239-4961-a131-663730653331/41e751fa62e73542e44e2a5e4010d586.jpg","Скобы для ванной сварки стыков арматуры.","280362878784","","шт"],["KRL-049","Американка муфта 25×3/4 внутр. резьба Valfex",280,6,"stor6665-3137-4864-a435-373934616464/01f41444bcdeb04a6a932b7a2ec6197d.jpg","Разъёмное соединение для ПП-труб: прибор снимается без срезки трубы.","461313048334","Valfex","шт"],["KRL-050","Вентиль Кредит 20 мм (АА) усиленный",670,6,"stor3666-6433-4330-b337-313234643964/d0b0de37e28ccd528cdd59b7ab1646bc.jpg","Запорный кран на ввод и стояки, усиленный корпус.","685104282614","Кредит","шт"],["KRL-051","Вентиль газовый 15 мм",400,6,"stor6336-3566-4466-a163-356235666331/976ad4da9f951154b9c1075512646ba0.jpg","Кран для газовой разводки, 15 мм.","699869528764","","шт"],["KRL-052","Заглушка 25 Valfex",10,6,"stor6235-3939-4264-b739-306564663439/70c722bf847f1e71bc22cf38d0b038d6.jpg","Заглушка для полипропиленовой трубы 25 мм.","391571305994","Valfex","шт"]];
+var HL=["Вес","Вес листа","Вес мешка","Водопоглощение","Воды на мешок","Ворс","Горючесть","Диаметр","Диаметр арматуры","Диаметр трубы","Длина рулона","Класс","Класс прочности","Корпус","Кромка","Марка","Марка прочности","Материал","Морозостойкость","Назначение","Нанесение","Обработка","Основа","Плит в упаковке","Площадь","Площадь листа","Площадь плиты","Площадь рулона","Площадь упаковки","Под плитку","Порода","Применение","Продаётся","Производитель","Производство","Профиль","Размер","Размер листа","Размер плиты","Размер рулона","Расход","Резьба","Сечение","Стандарт","Тип","Толщина металла","Толщина слоя","Упаковка","Ширина","Ширина рулона"];
+var HK={"KRL-001":[[2,"30 кг"],[22,"гипсовая"],[31,"внутренние работы, стены и потолки"],[46,"5–50 мм"],[40,"≈ 8,5 кг/м² при слое 10 мм"],[4,"≈ 18 л"],[29,"слой не менее 10 мм"]],"KRL-002":[[2,"50 кг"],[44,"ЦЕМ II/А-Ш — портландцемент со шлаком 6–20 %"],[12,"42,5 Н (нормальнотвердеющий)"],[43,"ГОСТ 31108"],[31,"фундаменты, стяжка, кладочные и штукатурные растворы"]],"KRL-003":[[2,"25 кг"],[44,"самовыравнивающаяся смесь (наливной пол)"],[31,"внутренние работы, под ламинат, линолеум, плитку"]],"KRL-004":[[2,"25 кг"],[22,"цементная"],[31,"керамогранит и крупная плитка, пол и стены"]],"KRL-005":[[2,"25 кг"],[22,"цементная"],[16,"М100"],[31,"фасады, санузлы, влажные помещения"]],"KRL-006":[[2,"25 кг"],[22,"гипсовая"],[44,"финишная шпаклёвка"],[31,"внутренние работы, под покраску и обои"]],"KRL-007":[[2,"30 кг"],[22,"гипсовая, с перлитом"],[20,"ручное и машинное"],[31,"внутренние работы"]],"KRL-008":[[2,"25 кг"],[22,"цементная"],[31,"керамическая плитка внутри помещений"]],"KRL-009":[[2,"25 кг"],[22,"цементная"],[31,"приклеивание пеноплэкса и минваты, армирующий слой на фасаде"]],"KRL-010":[[2,"40 кг"],[47,"мешок"]],"KRL-011":[[33,"Knauf (Капчагай)"],[44,"ГКЛВ — влагостойкий"],[37,"2500 × 1200 × 12,5 мм"],[25,"3 м²"],[1,"≈ 25 кг"],[31,"ванные, кухни, санузлы"]],"KRL-012":[[42,"60 × 27 мм"],[45,"0,32 мм"],[19,"основной профиль каркаса стен и потолков"]],"KRL-013":[[33,"Knauf (Капчагай)"],[44,"ГКЛ — стандартный"],[37,"2500 × 1200 × 12,5 мм"],[25,"3 м²"],[1,"≈ 25 кг"],[14,"ПЛУК — полукруглая утонённая"],[31,"сухие помещения"]],"KRL-014":[[42,"28 × 27 мм"],[45,"0,35 мм"],[19,"направляющий профиль для 60/27"]],"KRL-015":[[33,"Knauf (Капчагай)"],[44,"ГКЛ — стандартный"],[37,"2500 × 1200 × 9,5 мм"],[25,"3 м²"],[31,"потолки, изогнутые конструкции"]],"KRL-016":[[44,"прямой подвес"],[45,"0,8 мм"],[19,"крепление профиля 60/27 к перекрытию"]],"KRL-017":[[44,"перфорированный уголок с сеткой-серпянкой"],[19,"защита внешних углов и откосов"]],"KRL-018":[[44,"самоклеящаяся лента"],[48,"5 см"],[10,"90 м"],[19,"армирование швов гипсокартона"]],"KRL-019":[[17,"экструдированный пенополистирол (XPS)"],[38,"1185 × 585 × 50 мм"],[26,"0,69 м²"],[23,"7 (≈ 4,85 м²)"],[3,"практически нулевое"]],"KRL-020":[[17,"каменная (базальтовая) вата"],[38,"1000 × 600 × 50 мм"],[23,"6"],[28,"3,6 м²"],[6,"негорючий"],[31,"фасады под тонкую штукатурку"]],"KRL-021":[[44,"профессиональная, под пистолет"],[31,"монтаж окон и дверей"]],"KRL-022":[[44,"рулонный утеплитель"],[36,"50 × 1220 × 5490 мм"],[24,"13,4 м²"],[31,"мансарды, перекрытия, каркасные стены"]],"KRL-023":[[44,"влаго-ветрозащитная мембрана"],[49,"1,6 м"],[27,"35 м²"],[31,"кровля и каркасные стены"]],"KRL-025":[[0,"12 кг"],[22,"битумная"],[31,"фундаменты, подвалы, плоская кровля"]],"KRL-024":[[17,"экструдированный пенополистирол (XPS)"],[38,"1185 × 585 × 30 мм"],[26,"0,69 м²"],[23,"13 (≈ 9 м²)"],[31,"тёплый пол, лоджии, откосы"]],"KRL-026":[[44,"звукоизоляционные плиты"],[38,"1250 × 610 × 50 мм"],[31,"перегородки и межэтажные перекрытия"]],"KRL-027":[[44,"бытовая, с трубочкой"],[31,"мелкий ремонт, заделка щелей"]],"KRL-028":[[17,"стеклоткань"],[39,"1 × 45 м"],[31,"армирование фасадной штукатурки"]],"KRL-029":[[11,"ОСП-3 — влагостойкая"],[37,"2500 × 1250 × 12 мм"],[25,"3,13 м²"],[31,"черновые полы, стены, кровля"]],"KRL-030":[[44,"ламинированная (с плёнкой)"],[37,"2440 × 1220 × 18 мм"],[25,"2,98 м²"],[31,"многоразовая опалубка"]],"KRL-031":[[11,"ОСП-3 — влагостойкая"],[37,"2500 × 1250 × 9 мм"],[25,"3,13 м²"],[31,"обшивка каркаса и стен, обрешётка кровли"]],"KRL-032":[[30,"хвойная"],[15,"ФСФ — водостойкая"],[21,"шлифованная с двух сторон (Ш2)"],[37,"2440 × 1220 × 12 мм"],[25,"2,98 м²"]],"KRL-033":[[44,"твёрдая"],[37,"2745 × 1700 × 3,2 мм"],[25,"4,67 м²"],[31,"выравнивание пола, задники мебели"]],"KRL-034":[[11,"ОСП-3 — влагостойкая"],[37,"2500 × 1250 × 18 мм"],[25,"3,13 м²"],[31,"полы по лагам, опалубка"]],"KRL-035":[[44,"шлифованная"],[37,"3500 × 1750 × 16 мм"],[25,"6,12 м²"],[31,"перегородки, полки, черновая мебель"]],"KRL-036":[[0,"15 кг"],[44,"водно-дисперсионная, моющаяся"],[18,"не боится заморозки"],[31,"стены и потолки"]],"KRL-037":[[0,"14 кг"],[44,"водно-дисперсионная, фасадная"],[31,"наружные работы по штукатурке и бетону"]],"KRL-038":[[48,"240 мм"],[5,"полиакрил"],[31,"водно-дисперсионные краски"]],"KRL-039":[[0,"24 кг"],[44,"водно-дисперсионная, моющаяся"],[31,"жилые комнаты и коридоры"]],"KRL-040":[[0,"7 кг"],[44,"водно-дисперсионная, моющаяся"],[18,"не боится заморозки"],[31,"стены и потолки"]],"KRL-041":[[0,"14 кг"],[44,"водно-дисперсионная, протирающаяся"],[31,"потолки и подсобные помещения"]],"KRL-042":[[48,"200 мм"],[31,"грунтовка и покраска"]],"KRL-043":[[7,"12 мм"],[11,"А500С — свариваемая"],[35,"периодический (рифлёный)"],[31,"фундаменты, плиты, колонны"]],"KRL-044":[[7,"6,5 мм"],[35,"гладкий"],[31,"хомуты, вязка каркасов"]],"KRL-045":[[7,"12 мм"],[34,"Бишкек"],[32,"погонными метрами"]],"KRL-046":[[7,"14 мм"],[11,"А500С — свариваемая"],[35,"периодический (рифлёный)"],[31,"нагруженные фундаменты и перекрытия"]],"KRL-047":[[7,"10 мм"],[11,"А500С — свариваемая"],[35,"периодический (рифлёный)"],[31,"ленточные фундаменты, армопояса"]],"KRL-048":[[8,"25 мм"],[19,"ванная сварка стыков арматуры"]],"KRL-049":[[17,"полипропилен (ПП)"],[9,"25 мм"],[41,"3/4\", внутренняя"],[44,"разъёмное соединение «американка»"]],"KRL-050":[[36,"20 мм"],[13,"усиленный"],[19,"ввод и стояки водопровода"]],"KRL-051":[[36,"15 мм"],[19,"газовая разводка"]],"KRL-052":[[17,"полипропилен (ПП)"],[9,"25 мм"],[19,"заглушка трубы"]]};
+var IMG='https://static.tildacdn.net/',SITE='https://kurul.kg/',WA='https://wa.me/996222000028?text=',sort='',title0=document.title;window.KRL_CAT={P:P,IMG:IMG};
+var SF={'погонный метр':'/м','кг':'/кг'};var U={'шт':'штука','лист':'лист','кг':'килограмм','упаковку':'упаковка','рулон':'рулон','погонный метр':'погонный метр'};
+function IM(x){return !x?'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E':(/^https?:/.test(x)?x:IMG+x);}
+function T(t){return window.krlT?window.krlT(t):t;}
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function num(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0');}
+function fmt(n){return num(n)+' сом';}
+function box(){var v=document.getElementById('krl-cv');if(v)return v;
+var home=document.querySelector('.krl-home');if(!home)return null;
+v=document.createElement('div');v.id='krl-cv';v.className='krl-cv';home.parentNode.insertBefore(v,home);return v;}
+function find(s){for(var i=0;i<P.length;i++)if(P[i][0]===s)return P[i];}
+function card(p){return '<a class="krl-cv__c" href="#p='+p[0]+'" onclick="return krlCv({p:\''+p[0]+'\'})"><div class="krl-cv__ph"><img src="'+IM(p[4])+'" alt="" loading="lazy"></div><p>'+esc(p[1])+'</p><b>'+fmt(p[2])+(SF[p[8]]||'')+'</b><button type="button" onclick="event.preventDefault();event.stopPropagation();return krlCgAdd(this,\''+p[0]+'\')">В корзину</button></a>';}
+var cur=null;
+function listView(st){var list,title;
+if(st.q!=null){var w=st.q.toLowerCase().replace(/ё/g,'е').split(/\s+/);title='Поиск: '+st.q;
+list=P.filter(function(p){var s=(p[1]+' '+C[p[3]]+' '+T(p[1])+' '+p[0]+' '+(p[7]||'')).toLowerCase().replace(/ё/g,'е');return w.every(function(x){return s.indexOf(x)>-1;});});}
+else if(st.c==='all'){title='Весь каталог';list=P.slice();}
+else{title=C[st.c];list=P.filter(function(p){return p[3]===st.c;});}
+var subs=[];if(st.c!=='all'&&st.q==null){var sc={};list.forEach(function(p){if(p[10]){if(!sc[p[10]]){sc[p[10]]=0;subs.push(p[10]);}sc[p[10]]++;}});subs.sort(function(a,b){return a.localeCompare(b,'ru');});if(st.s)list=list.filter(function(p){return p[10]===st.s;});}
+if(sort==='a')list.sort(function(a,b){return a[2]-b[2];});if(sort==='d')list.sort(function(a,b){return b[2]-a[2];});
+var tabs='<a href="#c=all" class="'+(st.c==='all'?'on':'')+'" onclick="return krlCv({c:\'all\'})">Весь каталог</a>'+
+C.map(function(n,i){return '<a href="#c='+i+'" class="'+(st.c===i?'on':'')+'" onclick="return krlCv({c:'+i+'})">'+n+'</a>';}).join('');
+var lim=st.n||48,more=list.length-lim;
+var subH=subs.length>1?'<div class="krl-cv__tabs krl-cv__subs"><a href="#c='+st.c+'" class="'+(!st.s?'on':'')+'" onclick="return krlCv({c:'+st.c+'})">Все</a>'+subs.map(function(n){return '<a href="#c='+st.c+'" class="'+(st.s===n?'on':'')+'" onclick="return krlCvSub(this)" data-s="'+esc(n)+'">'+esc(n)+'</a>';}).join('')+'</div>':'';
+var body=list.length?'<div class="krl-cv__grid">'+list.slice(0,lim).map(card).join('')+'</div>'+(more>0?'<button type="button" class="krl-cv__more" onclick="return krlCvMore()">Показать ещё · '+num(more)+'</button>':''):
+'<div class="krl-cv__none">Ничего не нашли. Напишите, что ищете, в <a href="https://wa.me/996222000028" target="_blank" rel="noopener">WhatsApp</a> — подберём и посчитаем.</div>';
+document.title=title+' — Kurul';
+return '<div class="krl-cv__in"><div class="krl-cv__bc"><a href="/" onclick="return krlCvHome()">Главная</a> › <span>Каталог</span></div>'+
+'<div class="krl-cv__hd"><h1>'+esc(title)+'</h1></div><div class="krl-cv__tabs">'+tabs+'</div>'+subH+
+'<div class="krl-cv__bar"><select onchange="krlCvSort(this.value)"><option value="">По умолчанию</option><option value="a"'+(sort==='a'?' selected':'')+'>Сначала дешевле</option><option value="d"'+(sort==='d'?' selected':'')+'>Сначала дороже</option></select></div>'+
+body+'<a href="/" class="krl-cv__back" onclick="return krlCvHome()">← На главную</a></div>';}
+function productView(p){var unit=p[8]||'шт',link=SITE+'#p='+p[0];
+var sim=P.filter(function(x){return x[3]===p[3]&&x[0]!==p[0];}).slice(0,10);
+var rows=[['Артикул',p[0]],['Раздел',C[p[3]]],['Единица продажи',U[unit]||unit]];if(p[7])rows.splice(1,0,['Бренд',p[7]]);(HK[p[0]]||[]).forEach(function(r){rows.push([HL[r[0]],r[1]]);});(p[9]||[]).forEach(function(r){rows.push(r);});
+var calc=WA+encodeURIComponent('Здравствуйте! Посчитайте, пожалуйста, сколько нужно: '+p[1]+' ('+p[0]+'). Площадь/объём: ');
+document.title=p[1]+' — Kurul';
+return '<div class="krl-cv__in krl-pp"><div class="krl-cv__bc"><a href="/" onclick="return krlCvHome()">Главная</a> › <a href="#c='+p[3]+'" onclick="return krlCv({c:'+p[3]+'})">'+C[p[3]]+'</a></div>'+
+'<div class="krl-pp__g"><div class="krl-pp__img"><img src="'+IM(p[4])+'" alt="'+esc(p[1])+'"></div><div>'+
+'<h1>'+esc(p[1])+'</h1><div class="krl-pp__meta"><span>Артикул: '+p[0]+'</span><button type="button" class="krl-pp__share" onclick="return krlPpShare(\''+p[0]+'\')">Поделиться</button></div>'+
+'<div class="krl-pp__price"><b>'+fmt(p[2])+'</b><span>за 1 '+unit+'</span></div>'+
+'<div class="krl-pp__row"><div class="krl-pp__qty"><button type="button" aria-label="Меньше" onclick="krlPpQty(-1)">−</button><input id="krl-pp-q" type="number" inputmode="numeric" min="1" value="1" oninput="krlPpQty(0)"><button type="button" aria-label="Больше" onclick="krlPpQty(1)">+</button></div>'+
+'<button type="button" class="krl-pp__buy" onclick="return krlPpBuy(this,\''+p[0]+'\')"><span>В корзину</span><small id="krl-pp-sum">'+fmt(p[2])+'</small></button></div>'+
+'<div class="krl-pp__info"><div><i>🚚</i><span><span class="krl-dl">Доставка по Бишкеку (до 2 тонн) — <b>1500 сом</b></span><span class="krl-dl">Доставка по Бишкеку (больше 2 тонн) — цена договорная</span><span class="krl-dl">Доставка в регионы — посчитаем по адресу</span></span></div>'+
+'<div><i>💵</i><span><b>Оплата при получении:</b> наличными или переводом.</span></div>'+
+'<div><i>🕗</i><span>Ежедневно 08:00–20:00</span></div></div>'+
+'<div class="krl-pp__calc"><b>Не знаете, сколько нужно?</b><span>Посчитаем количество по площади или смете.</span><a href="'+calc+'" target="_blank" rel="noopener">Посчитать в WhatsApp</a></div>'+
+'</div></div><h2>Описание</h2><p class="krl-pp__desc">'+esc(p[5])+'</p>'+
+'<h2>Характеристики</h2><table class="krl-pp__tbl">'+rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+esc(r[1])+'</td></tr>';}).join('')+'</table>'+
+(sim.length?'<h2>Похожие товары</h2><div class="krl-pp__sim">'+sim.map(card).join('')+'</div>':'')+
+'<a href="#c='+p[3]+'" class="krl-cv__back" onclick="return krlCv({c:'+p[3]+'})">← В раздел</a></div>';}
+function render(st){var v=box();if(!v)return false;cur=st;
+var p=st.p?find(st.p):null;if(st.p&&!p){st={c:'all'};cur=st;}
+v.innerHTML=p?productView(p):listView(st);
+document.documentElement.classList.add('krl-view');
+var on=v.querySelector('.krl-cv__tabs a.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});
+window.scrollTo(0,0);return true;}
+function hashOf(st){return st.p?'#p='+st.p:st.q!=null?'#q='+encodeURIComponent(st.q):'#c='+st.c;}
+window.krlCv=function(st,replace){if(!box())return true;render(st);
+try{history[replace?'replaceState':'pushState']({krlCv:st},'',hashOf(st));}catch(e){}return false;};
+window.krlCvSort=function(s){sort=s;if(cur)render(cur);};
+window.krlCvMore=function(){if(cur){cur.n=(cur.n||48)+48;render(cur);}return false;};
+window.krlCvSub=function(a){if(!cur)return false;var s=a.getAttribute('data-s');window.krlCv({c:cur.c,s:s});return false;};
+function closeView(){document.documentElement.classList.remove('krl-view');cur=null;document.title=title0;var v=document.getElementById('krl-cv');if(v)v.innerHTML='';}
+window.krlCvHome=function(){closeView();try{history.pushState({},'',location.pathname+location.search);}catch(e){}window.scrollTo(0,0);return false;};
+window.addEventListener('popstate',function(e){var st=e.state&&e.state.krlCv;if(st)render(st);else{var h=fromHash();if(h)render(h);else closeView();}});
+function fromHash(){var h=location.hash,m;if((m=h.match(/^#p=(KRL-\d+)$/)))return{p:m[1]};if((m=h.match(/^#c=(all|\d+)$/)))return{c:m[1]==='all'?'all':+m[1]};if((m=h.match(/^#q=(.+)$/)))return{q:decodeURIComponent(m[1])};return null;}
+var oldCat=window.krlCat,oldSearch=window.krlSearch,oldGo=window.krlGoCatalog;
+window.krlCat=function(e,name){if(!box())return oldCat?oldCat(e,name):false;if(e&&e.preventDefault)e.preventDefault();
+var i=C.indexOf(name);if(i<0){for(var k=0;k<C.length;k++)if(window.krlIsT&&window.krlIsT(name,C[k]))i=k;}
+return window.krlCv({c:i<0?'all':i});};
+window.krlGoCatalog=function(e){if(!box())return oldGo?oldGo(e):false;if(e&&e.preventDefault)e.preventDefault();return window.krlCv({c:'all'});};
+window.krlSearch=function(e,q0){if(!box())return oldSearch?oldSearch(e,q0):false;if(e&&e.preventDefault)e.preventDefault();
+var f=document.getElementById('krl-q');var q=(q0||(f&&f.value)||'').trim();if(f)f.blur();if(!q)return window.krlGoCatalog();return window.krlCv({q:q});};
+window.krlCgOpen=function(s){return window.krlCv({p:s});};
+function add(s,qty){var p=find(s);if(!p)return null;
+if(typeof window.tcart__addProduct==='function'){try{window.tcart__addProduct({name:p[1],price:p[2],amount:p[2]*qty,img:IM(p[4]),quantity:qty,sku:p[0],uid:p[6]});return true;}catch(err){}}
+window.open(WA+encodeURIComponent('Здравствуйте! Хочу заказать: '+p[1]+' ('+p[0]+') — '+qty+' × '+p[2]+' сом. '+SITE+'#p='+p[0]),'_blank');return false;}
+function done(btn,label){btn.classList.add('ok');var l=btn.querySelector('span')||btn;var o=label;l.textContent='Добавлено ✓';setTimeout(function(){btn.classList.remove('ok');l.textContent=o;},1600);}
+window.krlCgAdd=function(btn,s){if(add(s,1))done(btn,'В корзину');return false;};
+window.krlAdd=function(b){return window.krlCgAdd(b,b.getAttribute('data-sku'));};
+function q(){var i=document.getElementById('krl-pp-q');var n=parseInt(i&&i.value,10);return n>0?n:1;}
+window.krlPpQty=function(d){var i=document.getElementById('krl-pp-q');if(!i)return;var n=q()+d;if(n<1)n=1;if(d)i.value=n;
+var p=cur&&cur.p&&find(cur.p);var s=document.getElementById('krl-pp-sum');if(p&&s)s.textContent=fmt(p[2]*n);};
+window.krlPpBuy=function(btn,s){if(add(s,q()))done(btn,'В корзину');return false;};
+window.krlPpShare=function(s){var p=find(s),url=SITE+'#p='+s;
+if(navigator.share){navigator.share({title:p[1],url:url}).catch(function(){});}
+else{try{navigator.clipboard.writeText(url);}catch(e){}window.prompt('Ссылка на товар:',url);}return false;};
+/* карточки «Лидеры продаж» и «Выгодная цена» открывают страницу товара */
+document.addEventListener('click',function(e){var c=e.target.closest&&e.target.closest('.krl-home__card');if(!c||e.target.closest('button'))return;
+var b=c.querySelector('[data-sku]');if(b&&box()){e.preventDefault();window.krlCv({p:b.getAttribute('data-sku')});}});
+document.addEventListener('click',function(e){if(!document.documentElement.classList.contains('krl-view'))return;
+var a=e.target.closest&&e.target.closest('.krl-tab a');if(!a)return;var h=a.getAttribute('href');
+if(h==='#top'){e.preventDefault();e.stopPropagation();window.krlCvHome();}
+else if(h==='#delivery'){e.preventDefault();e.stopPropagation();window.krlCvHome();setTimeout(function(){var d=document.querySelector('.krl-how');if(d)d.scrollIntoView({behavior:'smooth'});},50);}},true);
+/* ссылки на заказанные товары — в заявку (скрытое поле корзины) */
+function links(){var c=window.tcart;if(!c||!c.products||!c.products.length)return '';
+return c.products.map(function(x){var s=x.sku||'';var p=s&&find(s);return (x.name||'')+' — '+(p?SITE+'#p='+s:SITE);}).join(' | ');}
+function fill(){var v=links();if(!v)return;document.querySelectorAll('.t706 form').forEach(function(f){
+var inp=f.querySelector('input[name="tovary"]')||f.querySelector('input[name="Ссылки на товары"]');
+if(!inp){inp=document.createElement('input');inp.type='hidden';inp.name='Ссылки на товары';inp.className='js-tilda-rule t-input';f.appendChild(inp);}
+if(inp.value!==v)inp.value=v;});}
+setInterval(fill,1500);
+document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.t706 form [type="submit"], .t706 form .t-submit'))fill();},true);
+document.addEventListener('submit',function(e){if(e.target.closest&&e.target.closest('.t706'))fill();},true);
+function init(){var st=fromHash();if(st&&box())window.krlCv(st,true);}
+/* Дополнительные товары: загружаются из GitHub (kurul-catalog) */
+var EXT='https://cdn.jsdelivr.net/gh/sovetbekof777-png/kurul-catalog@ab1df0c6065678a222335bfa51b841d08121a7bd/';
+function loadMore(){fetch(EXT+'catalog.json').then(function(r){return r.json();}).then(function(d){
+var base=7;(d.C||[]).forEach(function(n){if(C.indexOf(n)<0)C.push(n);});
+var have={};P.forEach(function(p){have[p[0]]=1;});
+d.P.forEach(function(p){if(p[3]>=base)p[3]=C.indexOf(d.C[p[3]-base]);if(p[4])p[4]=EXT+p[4];if(!have[p[0]])P.push(p);});
+var hs=fromHash();if(hs&&hs.p&&box())window.krlCv(hs,true);else if(cur)render(cur);else if(hs&&box())window.krlCv(hs,true);
+try{window.dispatchEvent(new Event('krl-more'));}catch(e){}
+}).catch(function(){});}
+if(document.readyState==='complete')loadMore();else window.addEventListener('load',loadMore);
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
