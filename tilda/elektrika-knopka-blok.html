@@ -1,12 +1,12 @@
-<!-- kurul.kg: плитка «Электрика» на главной открывает новую категорию «Электрика» (если она есть), иначе старый подраздел -->
+<!-- kurul.kg: плитка «Электрика» на главной открывает новую категорию «Электрика». Ставить ПОСЛЕ импорта товаров -->
 <script>
 (function(){
   function wrap(){
     var old=window.krlCatSub;
     if(!old||old.krlEl||!window.krlCat||!window.krlCatList)return !!(old&&old.krlEl);
     var f=function(e,c,x){
-      var L=window.krlCatList()||[];
-      if(x==='Электрика'&&L.indexOf('Электрика')>-1)return window.krlCat(e,'Электрика');
+      var L=window.krlCatList(); // null — каталог ещё грузится
+      if(x==='Электрика'&&(!L||L.indexOf('Электрика')>-1))return window.krlCat(e,'Электрика');
       return old.apply(this,arguments);
     };
     f.krlEl=true;window.krlCatSub=f;return true;
