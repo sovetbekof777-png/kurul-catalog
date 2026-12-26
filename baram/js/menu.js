@@ -3,29 +3,29 @@ import { t, pick, esc, lang } from './i18n.js';
 import * as store from './store.js';
 import { city } from './geo.js';
 import { ic, line, group, toggle, avatar, btn, toast, rate, carName, carPic } from './ui.js';
-import { doneToday } from './sim.js';
+import { doneToday, isActive } from './sim.js';
 import { som } from './i18n.js';
 
 let app; const init = a => { app = a; };
 const U = () => store.ui.get();
-const tiles = (...x) => `<nav class="tiles">${x.map(([id, icon, name, badge]) => `<button type="button" data-act="open" data-id="${id}"><i>${ic(icon)}${badge ? '<s></s>' : ''}</i><span>${t(name)}</span></button>`).join('')}</nav>`;
+// Меню это маршрут: поле с буквой «b» из логотипа стекает дорогой вниз, разделы стоят на ней остановками.
+const mark = name => `<svg class="mb" viewBox="309 -265 406 1100" aria-hidden="true"><path class="s" d="M357 -400V787H511.500A155 155 0 1 0 357 632"/><path class="p" d="M433 711.500V632.500A79 79 0 1 1 512 711.500Z"/>${name ? `<text x="512" y="634" text-anchor="middle" dominant-baseline="central">${esc(name.trim()[0].toUpperCase())}</text>` : '<circle cx="512" cy="632" r="27"/>'}</svg>`;
+const size = x => `style="--fs:${Math.max(19, Math.min(34, Math.floor(268 / Math.max(...x.split(/\s/).map(w => w.length)))))}"`;
+const head = (name, title, sub, act = '') => `<${act ? `button type="button" ${act}` : 'div'} class="mh">${mark(name)}<span class="mt"><b ${size(title)}>${esc(title)}</b><small>${sub}</small></span></${act ? 'button' : 'div'}>`;
+const stop = (act, id, title, val = '', cls = '') => `<button type="button" class="st ${cls}" data-act="${act}" data-id="${id}"><b>${title}</b>${val ? `<small>${val}</small>` : ''}</button>`;
+const goto = (id, title, sub, car) => `<button type="button" class="st ${car ? 'big' : ''}" data-act="mode" data-id="${id}"><span><b>${title}</b>${car ? `<small>${sub}</small>` : ''}</span>${car ? `<img src="cars/${car}.webp" alt="" width="900" height="401">` : ''}</button>`;
 const theme = () => t('theme_' + (U().theme || 'light'));
 const place = p => p ? esc(pick(p.n)) : t('addAddress');
 
 export default {
   menu: { init,
     view(_, s) {
-      const u = U(), me = s.drivers.me, kind = app.install(), inst = kind ? line({ act: 'install', icon: 'phone', title: t('install'), sub: t('installSub') }) : '';
-      if (app.mode === 'driver') return `<div class="prof">${avatar(pick(me.n), 'xl')}<h2>${esc(pick(me.n))}</h2><p>${rate(me.rating)}<span>${carName(me)}</span></p></div>${tiles(['money', 'wallet', 'tabMoney'], ['docs', 'doc', 'tabDocs', ['none', 'bad'].includes(me.ins.st)], ['support', 'headset', 'support'], ['settings', 'gear', 'settings'])}
-        ${group(line({ act: 'mode', id: 'passenger', icon: 'user', title: t('toPassenger'), sub: t('toPassengerSub') }), line({ act: 'mode', id: 'dispatcher', icon: 'desk', title: t('dispRoom'), sub: t('dispSub') }))}${group(line({ act: 'open', id: 'safety', icon: 'shield', title: t('safety') }), inst, line({ act: 'open', id: 'about', icon: 'info', title: t('about') }))}`;
-      if (app.mode === 'dispatcher') return `<div class="prof"><span class="ava xl">${ic('desk')}</span><h2>${t('dispRoom')}</h2><p><span>${t('dispSub')}</span></p></div>${group(line({ act: 'mode', id: 'passenger', icon: 'user', title: t('toPassenger'), sub: t('toPassengerSub') }), line({ act: 'mode', id: 'driver', icon: 'wheel', title: t('driverMode'), sub: t('driverSub') }))}${group(line({ act: 'open', id: 'settings', icon: 'gear', title: t('settings') }), line({ act: 'open', id: 'about', icon: 'info', title: t('about') }))}`;
-      const n = doneToday(s, 'me').length;
-      return `<button type="button" class="prof" data-act="open" data-id="profile">${avatar(u.name, 'xl')}<h2>${u.name ? esc(u.name) : t('yourName')}<em>${ic('go')}</em></h2><p><span>${t(u.name ? 'profileSub' : 'addName')}</span></p></button>
-        ${tiles(['trips', 'clock', 'tabOrders'], ['support', 'headset', 'support'], ['places', 'pin', 'places'], ['settings', 'gear', 'settings'])}
-        ${group(line({ act: 'open', id: 'safety', icon: 'shield', title: t('safety'), sub: t('safetySub') }), inst)}
-        <button type="button" class="promo" data-act="mode" data-id="driver"><span><b>${t('driverMode')}</b><small>${s.me.online ? t('online') : t('driverSub')}</small></span><img src="cars/hero.webp" alt="" width="900" height="401"></button>
-        ${group(line({ act: 'mode', id: 'dispatcher', icon: 'desk', title: t('dispRoom'), sub: t('dispSub') }))}
-        ${group(line({ act: 'open', id: 'about', icon: 'info', title: t('about') }))}`;
+      const u = U(), me = s.drivers.me, f = u.addr || {}, mine = s.orders.filter(o => o.src === 'me'), inst = app.install() ? stop('install', '', t('install')) : '', pages = [stop('open', 'safety', t('safety'), '112'), stop('open', 'support', t('support')), stop('open', 'settings', t('settings'), lang() ? 'Кыргызча' : 'Русский'), inst, stop('open', 'about', t('about'))].join('');
+      const wrap = (top, rows, modes) => `<div class="menu ${app.mode}">${top}<nav class="ms">${rows}</nav><div class="mz">${modes}</div></div>`;
+      if (app.mode === 'driver') return wrap(head(pick(me.n), pick(me.n), `${rate(me.rating)}<br>${carName(me)}`), stop('open', 'money', t('tabMoney'), som(doneToday(s, 'me').reduce((a, o) => a + o.price * 0.9, 0))) + stop('open', 'docs', t('tabDocs'), ['none', 'bad'].includes(me.ins.st) ? t('needPhoto') : '', 'hot') + pages, goto('passenger', t('toPassenger'), t('toPassengerSub'), 'sedan-white') + goto('dispatcher', t('dispRoom')));
+      if (app.mode === 'dispatcher') return wrap(head('', t('dispRoom'), t('dispSub')), stop('open', 'settings', t('settings'), lang() ? 'Кыргызча' : 'Русский') + inst + stop('open', 'about', t('about')), goto('driver', t('driverMode'), t('driverSub'), 'hero') + goto('passenger', t('toPassenger')));
+      const done = mine.filter(o => o.st === 'done').length, saved = [f.home && t('homeA'), f.work && t('workA'), f.more?.length && '+' + f.more.length].filter(Boolean).join(', ');
+      return wrap(head(u.name, u.name || t('askName'), t(u.name ? 'editName' : 'writeName'), 'data-act="open" data-id="profile"'), stop('open', 'trips', t('trips'), mine.some(o => isActive(o)) ? t('nowOn') : done || '') + stop('open', 'places', t('places'), saved) + pages, goto('driver', t('driverMode'), s.me.online ? t('online') : t('driverSub'), 'hero') + goto('dispatcher', t('dispRoom')));
     } },
   profile: { title: 'profile', view: () => `<div class="prof">${avatar(U().name, 'xl')}</div><label class="fld"><span>${t('nameLbl')}</span><input id="pname" maxlength="30" autocomplete="given-name" enterkeyhint="done" value="${esc(U().name || '')}" placeholder="${t('yourName')}"></label><p class="fine">${t('nameHint')}</p>${btn('save', t('save'), 'main')}`,
     act(a) { if (a === 'save') { store.ui.set({ name: document.getElementById('pname').value.trim() }); toast(t('saved')); app.back(); } }, key(e) { if (e.key === 'Enter') this.act('save'); } },

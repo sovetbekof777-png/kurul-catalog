@@ -38,6 +38,7 @@ const A = {
     const it = { name, arg, p, el, body: el.querySelector('.body') }, under = stack.at(-1); stack.push(it); host.append(el); draw(it); inert(); p.enter?.(it.body, arg);
     if (p.modal) { move(el.children[0], [{ opacity: 0 }, { opacity: 1 }], 260); move(el.children[1], [{ transform: 'translateY(100%)' }, { transform: 'none' }]); }
     else { const side = name === 'menu' ? '-100%' : '100%'; move(el, [{ transform: `translateX(${side})` }, { transform: 'none' }]); if (under && !under.p.modal) move(under.el, [{ transform: 'none' }, { transform: 'translateX(-24%)' }]); }
+    if (name === 'menu') { el.classList.add('in'); setTimeout(() => el.classList.remove('in'), 1100); }
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true }); sync();
   },
   close() {
@@ -51,7 +52,7 @@ const A = {
   // Вопрос с двумя кнопками. Возвращает true, если согласились.
   ask(o) { return new Promise(done => this.open('ask', { ...o, done })); },
   setMode(name) { this.closeAll(); if (modes[name] !== mode) { mode = modes[name]; untoast(); document.title = mode === passenger ? 'BARAM такси' : `BARAM, ${t(name).toLowerCase()}`; } this.refresh(); mode.enter(); },
-  theme() { const p = store.ui.get().theme || 'light', dark = p === 'dark' || (p === 'auto' && night.matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dark ? "#23221E" : "#F6F4F0"; map?.use(dark ? 'dark' : 'light', lang()); },
+  theme() { const p = store.ui.get().theme || 'light', dark = p === 'dark' || (p === 'auto' && night.matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; tint(); map?.use(dark ? 'dark' : 'light', lang()); },
   lang(l) { setLang(l); store.ui.set({ lang: l }); this.theme(); stack.forEach(p => { p.body._html = null; draw(p); }); this.refresh(); },
   buzz(p) { if (store.ui.get().vib !== false) try { navigator.vibrate?.(p); } catch {} },
   located(p, done) { const q = toXY(p.coords.latitude, p.coords.longitude); Math.hypot(q.x, q.y) > 16000 ? toast(t('geoFar')) : done(q); },
@@ -61,7 +62,9 @@ const A = {
 };
 const sideView = s => (hover.matches ? `<div class="zoom"><button type="button" data-act="zin" aria-label="${t('zoomIn')}">${ic('plus')}</button><button type="button" data-act="zout" aria-label="${t('zoomOut')}">${ic('minus')}</button></div>` : '') + (mode.locate?.(s) ? `<button type="button" class="fab" data-act="locate" aria-label="${t('myPlace')}">${ic('here')}</button>` : '');
 function draw(it) { const { p, el, body, arg } = it, s = store.get(), h = el.querySelector('header h1'); if (h) { const x = typeof p.title === 'function' ? p.title(arg, s) : p.title ? t(p.title) : ''; if (h.textContent !== x) h.textContent = x; } if (mount(body, p.view(arg, s))) p.after?.(body, arg, s); p.live?.(body, s, Date.now(), arg); }
-function inert() { $('main').inert = !!stack.length && !wide.matches; sheet.inert = float.inert = !!stack.length; stack.forEach((p, i) => { p.el.inert = i < stack.length - 1; }); app.dataset.open = stack.length ? '1' : ''; }
+// Полоса телефона над страницей повторяет цвет того, что под ней.
+function tint() { const dark = document.documentElement.dataset.theme === 'dark', top = stack.at(-1)?.name; document.querySelector('meta[name=theme-color]').content = top === 'menu' && mode === passenger ? '#FFC700' : top === 'menu' && mode.name === 'driver' ? (dark ? '#0B0A08' : '#17150F') : top ? (dark ? '#1E1D1A' : '#FFFFFF') : dark ? '#23221E' : '#F6F4F0'; }
+function inert() { tint(); $('main').inert = !!stack.length && !wide.matches; sheet.inert = float.inert = !!stack.length; stack.forEach((p, i) => { p.el.inert = i < stack.length - 1; }); app.dataset.open = stack.length ? '1' : ''; }
 
 for (const id of ['app', 'main', 'stack']) $(id).addEventListener('scroll', e => { if (e.target.id === id) e.target.scrollTop = e.target.scrollLeft = 0; });
 
