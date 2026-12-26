@@ -25,7 +25,7 @@ export default {
   name: 'passenger',
   init(m, a) {
     map = m; app = a; if (!d.from) { const p = city.places.find(p => /ЦУМ/.test(p.n[0])) || city.places[0]; d.from = { ...spot(p), n: p.n }; } if (d.screen === 'tariff') { makePlan(); if (!plan) d.screen = 'home'; }
-    a.shareText = shareText; a.pickPlace = k => { a.closeAll(); if (a.mode !== 'passenger') a.setMode('passenger'); d.field = k; d.q = ''; d.back = null; go('search'); setTimeout(focusQ, 60); }; a.rideTo = p => { a.closeAll(); d.field = 'to'; choose(p); };
+    a.shareText = shareText; a.pickPlace = k => { a.closeAll(); d.field = k; d.q = ''; d.back = null; go('search'); setTimeout(focusQ, 60); }; a.rideTo = p => { a.closeAll(); d.field = 'to'; choose(p); };
   },
   enter(first) { camera(true, first); if (first && canLocate) navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && d.screen === 'home' && !current(store.get())) locate(true); }).catch(() => {}); },
   lift: () => { touched = performance.now(); },
@@ -154,9 +154,9 @@ const who = v => `<div class="who"><div>${plate(v.plate)}<p class="mut">${esc(pi
 const acts = (o, no) => { return `<div class="acts">${round('open', 'chat', t('write'), `data-id="chat" data-arg="${o.id}" ${unread(o, 'me') ? 'data-dot' : ''}`)}${round('share', 'share', t('shareB'))}${round('open', 'shield', t('safety'), 'data-id="safety"')}${no ? '' : round('cancel', 'x', t('cancel'))}</div>`; };
 const pay = o => `<div class="pay"><span>${ic('cash')}${t('cash')}</span><b>${som(o.price)}</b></div>`;
 function orderView(s, o) {
-  if (o.st === 'search') { const n = Object.values(s.drivers).filter(x => isFree(s, x)).length, my = offerFor(s, 'me')?.id === o.id; return `<div class="hd"><h1>${t('searching')}</h1><p class="mut">${t('nearCars').replace('{n}', n)}</p></div><div class="wait"><i></i></div>${my ? group(line({ act: 'mode', id: 'driver', icon: 'wheel', title: t('offeredYou'), sub: t('openDriver') })) : ''}<div class="fold"><div>${way(o)}${pay(o)}</div></div>${btn('cancel', t('cancelOrder'), 'soft')}`; }
+  if (o.st === 'search') { const n = Object.values(s.drivers).filter(x => isFree(s, x)).length, my = offerFor(s, 'me')?.id === o.id; return `<div class="hd"><h1>${t('searching')}</h1><p class="mut">${t('nearCars').replace('{n}', n)}</p></div><div class="wait"><i></i></div>${my ? group(line({ act: 'app', id: 'driver', icon: 'wheel', title: t('offeredYou'), sub: t('openDriver') })) : ''}<div class="fold"><div>${way(o)}${pay(o)}</div></div>${btn('cancel', t('cancelOrder'), 'soft')}`; }
   if (o.st === 'cancelled') return `<div class="hd"><h1>${t('cancelledBy')}</h1><p class="mut">${t('cancelledSub')}</p></div>${way(o)}${btn('ack', t('orderAgain'), 'main')}`;
-  const v = s.drivers[o.driver], me = o.driver === 'me' && o.st !== 'done' ? group(line({ act: 'mode', id: 'driver', icon: 'wheel', title: t('youDrive'), sub: t('openDriver') })) : '';
+  const v = s.drivers[o.driver], me = o.driver === 'me' && o.st !== 'done' ? group(line({ act: 'app', id: 'driver', icon: 'wheel', title: t('youDrive'), sub: t('openDriver') })) : '';
   if (o.st === 'going') return `<div class="hd"><h1>${t('comes')} <span data-live="eta"></span></h1><p class="mut">${carName(v)}, <span data-live="left"></span></p></div>${who(v)}${acts(o)}${me}<div class="fold"><div>${way(o)}${pay(o)}</div></div>`;
   if (o.st === 'waiting') return `<div class="hd"><h1>${t('waiting')}</h1><p class="mut">${carName(v)}</p></div>${who(v)}${acts(o)}${me}<div class="fold"><div>${way(o)}${pay(o)}</div></div>`;
   if (o.st === 'trip') return `<div class="hd"><h1>${t('arriveAt')} <span data-live="eta"></span></h1><p class="mut">${esc(pick(o.to.n))}, <span data-live="left"></span></p></div><div class="track"><i></i></div>${who(v)}${acts(o, true)}${me}<div class="fold"><div>${way(o)}${pay(o)}</div></div>`;

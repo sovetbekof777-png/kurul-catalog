@@ -9,7 +9,7 @@ const dst = (s, d) => orderOf(s, d.id) ? 'busy' : isFree(s, d) ? 'free' : 'off';
 const drop = () => { v.sel = v.drv = v.pickFor = null; };
 
 export default {
-  name: 'dispatcher', init(m, a) { map = m; app = a; },
+  name: 'dispatcher', init(m, a) { map = m; app = a; a.showTab = k => { v.tab = k; v.q = ''; drop(); a.back(); a.refresh(); }; },
   enter() { const s = store.get(), p = Object.values(s.drivers).filter(d => dst(s, d) !== 'off').map(d => posOf(s, d)); s.orders.filter(isActive).forEach(o => p.push(o.from)); app.layout(); map.fit(p, 700, 0.12); },
   lift() {}, rest() {}, locate: () => true, key: () => v.tab,
   float(s) {

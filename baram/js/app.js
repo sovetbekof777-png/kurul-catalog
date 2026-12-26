@@ -13,8 +13,12 @@ const $ = id => document.getElementById(id), app = $('app'), panel = $('panel'),
 const modes = { passenger, driver, dispatcher }, pages = { ...menu, ...passenger.pages, ...driver.pages, ...dispatcher.pages };
 const wide = matchMedia('(min-width: 900px)'), hover = matchMedia('(hover: hover) and (pointer: fine)'), night = matchMedia('(prefers-color-scheme: dark)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const EASE = 'cubic-bezier(.32,.72,0,1)', stack = [];
-let map, mode = passenger, lastKey = '', installEvent = null, ready = false;
+const root = document.documentElement, HIST = self === top;
+// Три приложения на одном коде. Какое открыто, написано на странице: index.html, driver/index.html, dispatcher/index.html.
+const APPS = { passenger: './', driver: 'driver/', dispatcher: 'dispatcher/' };
+let map, mode = modes[root.dataset.app] || passenger, lastKey = '', installEvent = null, ready = false;
 setLang(store.ui.get().lang ?? 0);
+if (mode !== passenger) $('spname').textContent = t(mode.name);
 
 const move = (el, frames, ms = 380) => el.animate(frames, { duration: calm.matches ? 0 : ms, easing: EASE });
 const A = {
@@ -51,7 +55,8 @@ const A = {
   back() { if (HIST && hist > 0 && !busy) history.back(); else if (undo()) this.refresh(); },
   // Вопрос с двумя кнопками. Возвращает true, если согласились.
   ask(o) { return new Promise(done => this.open('ask', { ...o, done })); },
-  setMode(name) { this.closeAll(); if (modes[name] !== mode) { mode = modes[name]; untoast(); document.title = mode === passenger ? 'BARAM такси' : `BARAM, ${t(name).toLowerCase()}`; } this.refresh(); mode.enter(); },
+  // На сайте у каждого приложения свой адрес. Внутри закрытой рамки перейти нельзя, поэтому там экран меняется на месте.
+  openApp(name) { if (HIST) { location.href = new URL(APPS[name], document.baseURI); return; } this.closeAll(); mode = modes[name]; untoast(); this.refresh(); mode.enter(); },
   theme() { const p = store.ui.get().theme || 'light', dark = p === 'dark' || (p === 'auto' && night.matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; tint(); map?.use(dark ? 'dark' : 'light', lang()); },
   lang(l) { setLang(l); store.ui.set({ lang: l }); this.theme(); stack.forEach(p => { p.body._html = null; draw(p); }); this.refresh(); },
   buzz(p) { if (store.ui.get().vib !== false) try { navigator.vibrate?.(p); } catch {} },
@@ -63,21 +68,20 @@ const A = {
 const sideView = s => (hover.matches ? `<div class="zoom"><button type="button" data-act="zin" aria-label="${t('zoomIn')}">${ic('plus')}</button><button type="button" data-act="zout" aria-label="${t('zoomOut')}">${ic('minus')}</button></div>` : '') + (mode.locate?.(s) ? `<button type="button" class="fab" data-act="locate" aria-label="${t('myPlace')}">${ic('here')}</button>` : '');
 function draw(it) { const { p, el, body, arg } = it, s = store.get(), h = el.querySelector('header h1'); if (h) { const x = typeof p.title === 'function' ? p.title(arg, s) : p.title ? t(p.title) : ''; if (h.textContent !== x) h.textContent = x; } if (mount(body, p.view(arg, s))) p.after?.(body, arg, s); p.live?.(body, s, Date.now(), arg); }
 // Полоса телефона над страницей повторяет цвет того, что под ней.
-function tint() { const dark = document.documentElement.dataset.theme === 'dark', top = stack.at(-1)?.name; document.querySelector('meta[name=theme-color]').content = top === 'menu' && mode === passenger ? '#FFC700' : top === 'menu' && mode.name === 'driver' ? (dark ? '#0B0A08' : '#17150F') : top ? (dark ? '#1E1D1A' : '#FFFFFF') : dark ? '#23221E' : '#F6F4F0'; }
+function tint() { const dark = document.documentElement.dataset.theme === 'dark', top = stack.at(-1)?.name; document.querySelector('meta[name=theme-color]').content = top === 'menu' && mode === passenger ? '#FFC700' : top === 'drive' || (top === 'menu' && mode.name === 'driver') ? (dark ? '#0B0A08' : '#17150F') : top ? (dark ? '#1E1D1A' : '#FFFFFF') : dark ? '#23221E' : '#F6F4F0'; }
 function inert() { tint(); $('main').inert = !!stack.length && !wide.matches; sheet.inert = float.inert = !!stack.length; stack.forEach((p, i) => { p.el.inert = i < stack.length - 1; }); app.dataset.open = stack.length ? '1' : ''; }
 
 for (const id of ['app', 'main', 'stack']) $(id).addEventListener('scroll', e => { if (e.target.id === id) e.target.scrollTop = e.target.scrollLeft = 0; });
 
 // Кнопка «Назад» на телефоне закрывает экраны приложения по одному.
-const HIST = self === top; let hist = 0, busy = false;
-const level = () => stack.length + (mode.level?.(store.get()) || 0) + (mode === passenger ? 0 : 1), url = () => mode === passenger ? location.pathname : '#' + mode.name;
-function undo() { if (stack.length) A.close(); else if (mode.level?.(store.get())) mode.back(); else if (mode !== passenger) A.setMode('passenger'); else return false; return true; }
+let hist = 0, busy = false;
+const level = () => stack.length + (mode.level?.(store.get()) || 0);
+function undo() { if (stack.length) A.close(); else if (mode.level?.(store.get())) mode.back(); else return false; return true; }
 function sync() {
   if (!HIST || busy || !ready) return; const l = level();
-  try { if (l < hist) { busy = true; const n = l - hist; hist = l; history.go(n); setTimeout(() => { busy = false; }, 400); } else { while (hist < l) history.pushState({ d: ++hist }, '', url()); if (location.hash !== (mode === passenger ? '' : '#' + mode.name)) history.replaceState({ d: hist }, '', url()); } } catch {}
+  try { if (l < hist) { busy = true; const n = l - hist; hist = l; history.go(n); setTimeout(() => { busy = false; }, 400); } else { while (hist < l) history.pushState({ d: ++hist }, ''); } } catch {}
 }
-addEventListener('popstate', e => { if (!e.state && modes[location.hash.slice(1)]) return; const d = e.state?.d || 0; if (busy) { busy = false; hist = d; sync(); return; } hist = d; let n = 0; while (level() > d && n++ < 9) if (!undo()) break; A.refresh(); });
-addEventListener('hashchange', () => { const m = modes[location.hash.slice(1)] || passenger; if (m === mode || busy) return; if (!history.state) try { history.replaceState({ d: hist = Math.max(hist, 1) }, ''); } catch {} A.setMode(m.name); });
+addEventListener('popstate', e => { const d = e.state?.d || 0; if (busy) { busy = false; hist = d; sync(); return; } hist = d; let n = 0; while (level() > d && n++ < 9) if (!undo()) break; A.refresh(); });
 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iphone|ipad/i.test(navigator.userAgent);
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; A.refresh(); });
@@ -85,7 +89,7 @@ addEventListener('appinstalled', () => { installEvent = null; A.refresh(); });
 
 document.addEventListener('click', e => {
   untoast(); const el = e.target.closest('[data-act]'); if (!el || el.disabled || !ready) return; const { act: a, id, arg } = el.dataset, it = stack.at(-1);
-  if (a === 'back') return A.back(); if (a === 'open') return A.open(id, arg); if (a === 'menu') return A.open('menu'); if (a === 'mode') return A.setMode(id);
+  if (a === 'back') return A.back(); if (a === 'open') return A.open(id, arg); if (a === 'menu') return A.open('menu'); if (a === 'app') return A.openApp(id);
   if (a === 'zin' || a === 'zout') { mode.lift(); return map.zoomTo(a === 'zin' ? 1.6 : 1 / 1.6); }
   if (a === 'install') { if (installEvent) installEvent.prompt(); else A.open('install'); return; }
   if (it && it.el.contains(el)) it.p.act?.(a, el, it.arg); else mode.act(a, el);
@@ -113,16 +117,20 @@ async function boot() {
   map.onTap = (h, w) => mode.tap ? mode.tap(h) : mode.pinOn?.() && (mode.lift(), map.go(w.x, w.y), setTimeout(() => mode.rest(true), 650)); map.scene = n => mode.scene(n);
   for (const m of Object.values(modes)) m.init(map, A); for (const p of Object.values(pages)) p.init?.(A);
   try { if (HIST) history.replaceState({ d: 0 }, ''); } catch {}
-  mode = modes[location.hash.slice(1)] || passenger; ready = true; if (mode !== passenger && HIST) try { history.replaceState({ d: 0 }, '', location.pathname); } catch {}
+  ready = true;
   store.subscribe(() => A.refresh()); wide.addEventListener('change', () => { inert(); A.refresh(); mode.enter(); }); new ResizeObserver(() => A.layout()).observe(sheet);
   A.refresh(); map.settle = () => A.layout(); mode.enter(true); $('splash').classList.add('off'); setTimeout(() => $('splash').remove(), 500);
   loadExtras().then(() => { map.dirty = true; mode.named?.(); A.refresh(); }).catch(() => {});
   let was = current(store.get())?.st; setInterval(() => {
     store.commit(s => step(s)); const s = store.get(), now = Date.now(), it = stack.at(-1), st = current(s)?.st; mode.live?.(panel, s, now); it?.p.live?.(it.body, s, now, it.arg);
-    if (st !== was) { was = st; if (st === 'waiting') { A.buzz([180, 90, 180]); if (stack.length || mode !== passenger) toast(t('waiting')); } if (st === 'going') A.buzz(60); }
+    if (st !== was) { was = st; if (mode !== passenger) return; if (st === 'waiting') { A.buzz([180, 90, 180]); if (stack.length) toast(t('waiting')); } if (st === 'going') A.buzz(60); }
   }, 400);
 }
-boot();
+// Старые ссылки baram/#driver и baram/#dispatcher ведут в отдельные приложения.
+const old = mode === passenger && HIST && APPS[location.hash.slice(1)];
+if (old) location.replace(new URL(old, document.baseURI)); else boot();
+// Вернулись кнопкой «Назад» из другого приложения: язык и тему могли поменять там.
+addEventListener('pageshow', e => { if (e.persisted && ready) A.lang(store.ui.get().lang ?? 0); });
 if ('serviceWorker' in navigator && self === top && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
   // Новая версия включается сама, если человек ещё ничего не нажал. Иначе при следующем открытии.
   const old = navigator.serviceWorker.controller; let used = false; addEventListener('pointerdown', () => { used = true; }, { once: true, capture: true });
