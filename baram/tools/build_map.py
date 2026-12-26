@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Собирает data/map.json из выгрузок OpenStreetMap (Overpass, `out geom`).
 
-    python3 -I build_map.py ПАПКА_С_JSON ../data/map.json
+    python3 -I build_map.py ПАПКА_С_JSON ../data
 
-Ожидает файлы main_*.json и small_*.json (улицы) и areas.json (парки, вода, рельсы).
+Ожидает файлы main_*.json и small_*.json (улицы), areas.json (парки, вода, рельсы),
+b/c_*.json (дома по клеткам) и b/pois.json (кафе, магазины, больницы и другие места).
+Пишет map.json, places.json, addr.json и дома плитками b/X_Y.json.
 Данные © участники OpenStreetMap, лицензия ODbL.
 """
 import collections, glob, json, math, os, re, sys
@@ -26,6 +28,16 @@ PLACES = [
     ('Национальный госпиталь', 'Улуттук госпиталь', 'med', 42.8711, 74.5973), ('АУЦА', 'АУЦА', 'uni', 42.8112, 74.6271), ('Караван', 'Караван', 'shop', 42.8746, 74.5937),
 ]
 KY = str.maketrans('ңөүҢӨҮ', 'ноуНОУ')
+TILE = 2000  # сторона плитки с домами, метры
+KINDS = ['mall', 'market', 'uni', 'med', 'hotel', 'culture', 'park', 'gov', 'sport', 'school', 'bank', 'fuel', 'food', 'shop', 'pharm', 'faith', 'beauty', 'auto', 'office']
+KIND = {
+    'shop': {'mall': 'mall', 'department_store': 'mall', 'hairdresser': 'beauty', 'beauty': 'beauty', 'cosmetics': 'beauty', 'massage': 'beauty', 'car': 'auto', 'car_repair': 'auto', 'car_parts': 'auto', 'tyres': 'auto', 'travel_agency': 'office', 'kiosk': None, 'outpost': None, 'vacant': None, 'yes': None, '*': 'shop'},
+    'amenity': {'marketplace': 'market', 'university': 'uni', 'college': 'uni', 'hospital': 'med', 'clinic': 'med', 'doctors': 'med', 'dentist': 'med', 'pharmacy': 'pharm', 'theatre': 'culture', 'cinema': 'culture', 'arts_centre': 'culture', 'library': 'culture', 'school': 'school', 'kindergarten': 'school', 'bank': 'bank', 'fuel': 'fuel', 'car_wash': 'auto', 'cafe': 'food', 'restaurant': 'food', 'fast_food': 'food', 'bar': 'food', 'pub': 'food', 'food_court': 'food', 'nightclub': 'culture', 'police': 'gov', 'post_office': 'gov', 'townhall': 'gov', 'courthouse': 'gov', 'public_building': 'gov', 'embassy': 'gov', 'place_of_worship': 'faith'},
+    'tourism': {'hotel': 'hotel', 'hostel': 'hotel', 'guest_house': 'hotel', 'apartment': 'hotel', 'museum': 'culture', 'gallery': 'culture', 'attraction': 'culture', 'zoo': 'park'},
+    'leisure': {'park': 'park', 'garden': 'park', 'water_park': 'sport', 'sports_centre': 'sport', 'fitness_centre': 'sport', 'stadium': 'sport', 'ice_rink': 'sport', 'sauna': 'beauty'},
+    'office': {'government': 'gov', 'diplomatic': 'gov', '*': 'office'},
+    'healthcare': {'*': 'med'},
+}
 
 
 def xy(p):
@@ -59,12 +71,110 @@ def delta(pts):
 
 def short(name, ky):
     """«проспект Манаса» → «пр. Манаса», «Манас проспекти» → «Манас пр.»"""
-    s = re.sub(r'\s+', ' ', name.replace('"', '')).strip()
+    s = re.sub(r'\s+', ' ', name.split(';')[0].replace('"', '')).strip()
     for rx, ab in ((r'проспекти(си)?|проспект', 'пр.'), (r'бульвары|бульвар', 'бул.'), (r'переулок', 'пер.')):
         if re.search(r'(?i)\b(' + rx + r')\b', s):
-            core = re.sub(r'(?i)\s*\b(' + rx + r')\b\s*', ' ', s).strip()
+            core = re.sub(r'(?i)\s*\b(' + rx + r'|улица|көчөсү)\b\s*', ' ', s).strip()
             return core + ' ' + ab if ky else ab + ' ' + core
-    return re.sub(r'(?i)\s*\b(улица|ул\.|көчөсү|көчөcү|көшесі)(?=\s|$)\s*', ' ', s).strip(' -') or s
+    return re.sub(r'(?i)\s*\b(улица|улицы|ул\.|кочосу|кочо|көчө|көчөсү|көчөcү|көшесі)(?=\s|$)\s*', ' ', s).strip(' -') or s
+
+
+def kind_of(t):
+    for k, m in KIND.items():
+        if k in t:
+            v = m.get(t[k], m.get('*'))
+            if v:
+                return v
+    return None
+
+
+def ring(pts, tol):
+    """Упрощает замкнутый контур и отбрасывает последнюю точку, равную первой."""
+    pts = pts[:-1] if pts[0] == pts[-1] else pts
+    if len(pts) < 5:
+        return pts
+    far = max(range(len(pts)), key=lambda i: math.hypot(pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]))
+    return simplify(pts[:far + 1], tol)[:-1] + simplify(pts[far:] + [pts[0]], tol)[:-1]
+
+
+def street(s):
+    """Чистит адрес из карты: «Малдыбаева улица, 9-й микрорайон» → «Малдыбаева улица»."""
+    s = re.sub(r'\s+', ' ', s.replace('\u200b', '').split('Данные')[0]).split(';')[0].split(',')[0].strip(' /')
+    s = re.sub(r'(?i)^(мкр|микрорайон)\.? (.+)$', r'\2 микрорайон', s)
+    s = re.sub(r'\s*(көчөсү|кочосу|көчөс|кочос|кочо)[А-Яа-я/]*$', r' көчөсү', s)
+    return s[:1].upper() + s[1:]
+
+
+LEGAL = r'(?i)[ ,]*(?<![а-яa-z])(осоо|оао|зао|ооо|лтд|ltd|llc|чп|ао)(?![а-яa-z])[ .,]*'
+
+
+def details(src, dst, pair):
+    """Дома плитками, адреса по улицам и места для поиска."""
+    dump = lambda o, f: json.dump(o, open(os.path.join(dst, f), 'w'), ensure_ascii=False, separators=(',', ':'))
+    low = {k.lower(): v for k, v in pair.items()}
+    byky = {v[1].lower(): v for v in pair.values()}
+    seen, tiles, streets, same = set(), {}, {}, {}
+    for f in sorted(glob.glob(os.path.join(src, 'b', 'c_*.json'))):
+        for e in json.load(open(f))['elements']:
+            if e['id'] in seen or len(e.get('geometry', [])) < 4:
+                continue
+            seen.add(e['id'])
+            t = e['tags']
+            pts = [((p['lon'] - LON0) * MLON, (LAT0 - p['lat']) * MLAT) for p in e['geometry']]
+            pts = ring(pts, .7)
+            area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+            x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+            y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            no = re.sub(r'\s+', ' ', t.get('addr:housenumber', '')).strip()[:9]
+            if area < 22 and not no:
+                continue
+            ix, iy = math.floor(cx / TILE), math.floor(cy / TILE)
+            tile = tiles.setdefault(f'{ix}_{iy}', {'b': [], 'n': []})
+            tile['b'].append(delta([(round((p[0] - ix * TILE) * 2), round((p[1] - iy * TILE) * 2)) for p in pts]))
+            if no:
+                tile['n'] += [no, round(cx - ix * TILE), round(cy - iy * TILE)]
+            st = street(t.get('addr:street', ''))
+            if no and st:
+                n = pair.get(st) or low.get(st.lower()) or byky.get(short(st, True).lower()) or (short(st.translate(KY), False), short(st, True))
+                m = re.match(r'^(\d+)-?й?[ -]*(мкр|микрорайон)\.?,?$', n[0])
+                n = (f'{m[1]}-й мкр.', f'{m[1]}-кичирайон') if m else (n[0].replace('микрорайон', 'мкр.'), n[1].replace('микрорайон', 'кичирайону').replace('кичи району', 'кичирайону'))
+                n = same.setdefault(re.sub(r'[- .]', '', n[0]).lower(), n)
+                streets.setdefault(n, []).append((no, round(cx), round(cy)))
+    os.makedirs(os.path.join(dst, 'b'), exist_ok=True)
+    for f in glob.glob(os.path.join(dst, 'b', '*.json')):
+        os.remove(f)
+    for k, v in tiles.items():
+        dump(v, f'b/{k}.json')
+    key = lambda h: (int(re.match(r'\d*', h[0]).group() or 0), h[0])
+    dump([[n[0], n[1], sum(([h[0], h[1], h[2]] for h in sorted(hs, key=key)), [])] for n, hs in sorted(streets.items())], 'addr.json')
+
+    out, had = [], set()
+    for e in json.load(open(os.path.join(src, 'b', 'pois.json')))['elements']:
+        t, c = e['tags'], e.get('center', e)
+        k = kind_of(t)
+        nm = re.sub(r'\s+', ' ', (t.get('name:ru') or t.get('name') or '').replace('"', '')).strip()
+        # Частных лиц («Фамилия А. Б., ЧП») не показываем, форму собственности убираем, фирмы не выдаём за торговые центры.
+        firm = re.search(LEGAL, nm)
+        if firm and re.search(r'(?i)(?<![а-я])чп(?![а-я])', nm):
+            continue
+        nm = re.sub(LEGAL, ' ', nm).strip(' ,«»') if firm else nm
+        if firm and k == 'mall':
+            k = 'office'
+        if not k or len(nm) < 2 or len(nm) > 60:
+            continue
+        x, y = xy(c)
+        if (nm.lower(), x // 80, y // 80) in had:
+            continue
+        had.add((nm.lower(), x // 80, y // 80))
+        ky = re.sub(r'\s+', ' ', (t.get('name:ky') or t.get('name') or nm).replace('"', '')).strip()
+        ky = re.sub(LEGAL, ' ', ky).strip(' ,«»') or nm
+        out.append([nm, 0 if ky == nm else ky, KINDS.index(k), x, y])
+    out.sort(key=lambda p: (p[2], math.hypot(p[3], p[4])))
+    dump({'kinds': KINDS, 'p': out}, 'places.json')
+    kb = lambda pat: sum(os.path.getsize(f) for f in glob.glob(os.path.join(dst, pat))) // 1024
+    print(f"{len(seen)} домов, плиток {len(tiles)} ({kb('b/*.json')} КБ), улиц с номерами {len(streets)}, адресов {sum(map(len, streets.values()))} ({kb('addr.json')} КБ), мест {len(out)} ({kb('places.json')} КБ)")
+    return sorted(tiles)
 
 
 def main(src, dst):
@@ -87,7 +197,7 @@ def main(src, dst):
                 votes[t['name']][0][t['name:ru']] += 1
             if t.get('name:ky'):
                 votes[t['name']][1][t['name:ky']] += 1
-    pair = {}
+    pair, full = {}, {}
     for n, (ru, ky) in votes.items():
         r = short(ru.most_common(1)[0][0], False) if ru else short(n.translate(KY), False)
         k = short(ky.most_common(1)[0][0], True) if ky else short(n, True)
@@ -104,6 +214,7 @@ def main(src, dst):
             nid[best] = len(names)
             names.append(list(best))
         pair[n] = nid[best]
+        full[n] = best
 
     use = collections.Counter()
     for e in ways.values():
@@ -178,8 +289,11 @@ def main(src, dst):
     places = []
     for r, k, kind, la, lo in PLACES:
         places.append([r, k, kind, *xy({'lat': la, 'lon': lo})])
-    json.dump({'src': 'osm ' + stamp[:10], 'date': stamp[:10], 'names': names, 'nodes': delta(nodes), 'ways': out, 'water': water, 'parks': parks, 'rail': rail, 'places': places}, open(dst, 'w'), ensure_ascii=False, separators=(',', ':'))
+    tiles = details(src, dst, full)
+    dst = os.path.join(dst, 'map.json')
+    json.dump({'src': 'osm ' + stamp[:10], 'date': stamp[:10], 'names': names, 'nodes': delta(nodes), 'ways': out, 'water': water, 'parks': parks, 'rail': rail, 'places': places, 'tile': TILE, 'tiles': tiles}, open(dst, 'w'), ensure_ascii=False, separators=(',', ':'))
     print(f'{len(out)} улиц, {len(nodes)} узлов, {len(names)} названий, парков {len(parks)}, воды {len(water)}, {os.path.getsize(dst) // 1024} КБ, данные от {stamp[:10]}')
 
 
-main(*sys.argv[1:3])
+if __name__ == '__main__':
+    main(*sys.argv[1:3])

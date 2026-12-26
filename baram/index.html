@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>BARAM такси</title>
-<meta name="claude:search" content="Кликабельный прототип такси-приложения BARAM для Бишкека на русском и кыргызском. Три роли на одной карте: пассажир заказывает машину и ставит оценку, водитель принимает заказы и видит заработок, диспетчер следит за всеми. Жёлто-чёрный дизайн, тестовые водители. Похоже на приложения для вызова такси.">
+<meta name="claude:search" content="Прототип такси-приложения BARAM для Бишкека на русском и кыргызском. На главном экране пассажир: карта с домами, поиск адреса, тарифы, заказ, машина на карте, оценка. В меню: заказы, адреса, настройки, тёмная тема, режим водителя и диспетчерская. Водители тестовые. Похоже на приложения для вызова такси.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Такси в Бишкеке: прототип для пассажира, водителя и диспетчера.">
-<meta name="theme-color" content="#17150F">
+<meta name="description" content="Такси в Бишкеке. Тестовая версия.">
+<meta name="theme-color" content="#F6F4F0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="BARAM">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -17,23 +18,18 @@
 </head>
 <body>
 <div id="app">
-  <header class="bar">
-    <svg class="mark" viewBox="300 180 425 665" role="img" aria-label="BARAM"><path fill="none" stroke="#FFC700" stroke-width="96" stroke-linecap="round" stroke-linejoin="round" d="M357 237V787H511.500A155 155 0 1 0 357 632"/><path fill="#FFC700" d="M433 711.500V632.500A79 79 0 1 1 512 711.500Z"/></svg>
-    <nav id="roles" aria-label="Роль"></nav>
-    <button type="button" id="lang"></button>
-  </header>
-  <main>
+  <main id="main">
     <div id="map" role="img" aria-label="Карта Бишкека"></div>
-    <div id="pin" class="a" hidden aria-hidden="true"><svg viewBox="-24 -50 48 54"><g transform="rotate(-45)"><path d="M0 0V-17A17 17 0 1 1 17 0Z"/><circle cx="17" cy="-17" r="6"/></g></svg></div>
+    <div id="pin" hidden><button type="button" class="bub" data-act="edit" data-id="from"><span></span></button><svg viewBox="-24 -46 48 50" aria-hidden="true"><g transform="rotate(-45)"><path d="M0 0V-16A16 16 0 1 1 16 0Z"/><circle cx="16" cy="-16" r="5.500"/></g></svg><i></i></div>
     <div id="float"></div>
-    <div class="zoom"><button type="button" id="zin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="zout"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+    <div id="side"></div>
     <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
-    <section id="panel" aria-live="polite"></section>
+    <section id="sheet"><button type="button" class="grab" id="grab"></button><div id="panel" data-scroll="panel" aria-live="polite"></div></section>
   </main>
-  <div id="toast" role="status"></div>
+  <div id="stack"></div>
 </div>
-<dialog id="viewer"><div id="viewpic"></div><button type="button" class="btn dark" id="viewx"></button></dialog>
-<div id="splash"><img src="icons/logo.svg" alt="BARAM" width="323" height="93"><p id="sptext"></p><button type="button" class="btn dark" id="spbtn" hidden></button></div>
+<div id="toast" role="status"></div>
+<div id="splash"><img src="icons/logo.svg" alt="BARAM" width="323" height="93"><div class="load"><i></i></div><p id="sptext" role="status"></p><button type="button" class="btn dark" id="spbtn" hidden></button></div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

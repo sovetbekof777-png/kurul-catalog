@@ -90,6 +90,8 @@ export function step(s, now = Date.now()) {
       else if (o.st === 'trip' && frac(o, now) >= 1) { finish(s, o, now); ch = true; }
     }
   }
+  // Тестовый водитель отвечает на сообщения сам.
+  for (const o of s.orders) { const m = o.chat?.at(-1); if (m && m.by === 'me' && o.driver && o.driver !== 'me' && ['going', 'waiting', 'trip'].includes(o.st) && now - m.at > 2600) { const L = document.documentElement.lang === 'ky' ? 1 : 0; o.chat.push({ by: 'drv', x: choose([['Хорошо', 'Макул'], ['Понял, спасибо', 'Түшүндүм, рахмат'], ['Принято', 'Болуптур']])[L], at: now }); ch = true; } }
   const bots = s.orders.filter(o => o.src === 'bot' && isActive(o) && o.driver !== 'me').length;
   if (s.me.online && isFree(s, me) && now > (s.me.nextOffer || 0) && !offerFor(s, 'me', now) && !s.orders.some(o => o.src === 'me' && o.st === 'search')) {
     const o = makeOrder(s, { bot: true, tf: rnd() < 0.5 ? 'comfort' : 'econom', around: me }); if (o) { o.offer = { to: 'me', until: now + OFFER_MS }; s.orders.push(o); ch = true; }
