@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>BARAM такси</title>
+<meta name="claude:search" content="Кликабельный прототип такси-приложения BARAM для Бишкека на русском и кыргызском. Три роли на одной карте: пассажир заказывает машину и ставит оценку, водитель принимает заказы и видит заработок, диспетчер следит за всеми. Жёлто-чёрный дизайн, тестовые водители. Похоже на приложения для вызова такси.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Такси в Бишкеке: прототип для пассажира, водителя и диспетчера.">
+<meta name="theme-color" content="#17150F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="BARAM">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <svg class="mark" viewBox="300 180 425 665" role="img" aria-label="BARAM"><path fill="none" stroke="#FFC700" stroke-width="96" stroke-linecap="round" stroke-linejoin="round" d="M357 237V787H511.500A155 155 0 1 0 357 632"/><path fill="#FFC700" d="M433 711.500V632.500A79 79 0 1 1 512 711.500Z"/></svg>
+    <nav id="roles" aria-label="Роль"></nav>
+    <button type="button" id="lang"></button>
+  </header>
+  <main>
+    <div id="map" role="img" aria-label="Карта Бишкека"></div>
+    <div id="pin" class="a" hidden aria-hidden="true"><svg viewBox="-24 -50 48 54"><g transform="rotate(-45)"><path d="M0 0V-17A17 17 0 1 1 17 0Z"/><circle cx="17" cy="-17" r="6"/></g></svg></div>
+    <div id="float"></div>
+    <div class="zoom"><button type="button" id="zin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="zout"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+    <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+    <section id="panel" aria-live="polite"></section>
+  </main>
+  <div id="toast" role="status"></div>
+</div>
+<dialog id="viewer"><div id="viewpic"></div><button type="button" class="btn dark" id="viewx"></button></dialog>
+<div id="splash"><img src="icons/logo.svg" alt="BARAM" width="323" height="93"><p id="sptext"></p><button type="button" class="btn dark" id="spbtn" hidden></button></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
