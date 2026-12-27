@@ -10,7 +10,9 @@ const THEMES = {
 };
 const TINT = { mall: '#4A74D8', market: '#4A74D8', shop: '#4A74D8', uni: '#8A6BC4', school: '#8A6BC4', culture: '#8A6BC4', sight: '#8A6BC4', faith: '#8A6BC4', med: '#DB4F4A', pharm: '#DB4F4A', hotel: '#A8693F', park: '#46943F', gov: '#77705F', office: '#77705F', bank: '#3E8F86', sport: '#3E8F86', fuel: '#3E8F86', food: '#DB7422', beauty: '#C4588F', auto: '#77705F', air: '#4A74D8', bus: '#4A74D8' };
 const FROM = { mall: 0.24, market: 0.24, uni: 0.3, med: 0.4, hotel: 0.42, culture: 0.34, park: 0.24, gov: 0.62, sport: 0.62, school: 0.62, bank: 0.7, fuel: 0.55, food: 0.72, shop: 0.8, pharm: 0.72, faith: 0.5, beauty: 1, auto: 0.95, office: 1 };
-const WIDTH = [22, 17, 13, 10, 7], MINPX = [3, 2.4, 1.7, 1.1, 0.7], SHOW = [0, 0, 0, 0.022, 0.05];
+const WIDTH = [22, 17, 13, 10, 7], MINPX = [3, 2.4, 1.7, 1.1, 0.7], SHOW = [0, 0, 0, 0.018, 0.05];
+// Названия населённых пунктов: город, посёлок, село, хутор. Шрифт и масштабы, между которыми название видно.
+const TOWN = [['700 20px ', 0, 0.045], ['600 16px ', 0, 0.12], ['600 13px ', 0.011, 0.22], ['500 12px ', 0.03, 0.3]];
 const still = matchMedia('(prefers-reduced-motion: reduce)'), ease = t => 1 - (1 - t) ** 3;
 const glyph = {}; const icon = k => glyph[k] ||= new Path2D(ICONS[k] || ICONS.pin);
 const rr = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
@@ -49,9 +51,12 @@ export class CityMap {
     this.tiles = [...tiles.values()]; this.homes = new Map();
     const poly = (list, close) => { const p = new Path2D(); for (const f of list) { for (let i = 0; i < f.length; i += 2) i ? p.lineTo(f[i], f[i + 1]) : p.moveTo(f[i], f[i + 1]); if (close) p.closePath(); } return p; };
     this.water = poly(city.water, true); this.parks = poly(city.parks, true); this.rail = poly(city.rail, false);
-    const xs = city.ways.flatMap(w => [w.box[0], w.box[2]]), ys = city.ways.flatMap(w => [w.box[1], w.box[3]]);
-    this.lim = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    this.lim = city.ways.reduce((l, w) => [Math.min(l[0], w.box[0]), Math.min(l[1], w.box[1]), Math.max(l[2], w.box[2]), Math.max(l[3], w.box[3])], [1e9, 1e9, -1e9, -1e9]);
   }
+  // Открыли другую область.
+  renew() { this.prep(); this.anim = this.vel = this.bv = null; this.hits = []; this.dirty = true; }
+  // Самый мелкий масштаб: область целиком.
+  far() { const l = this.lim; return Math.min(0.014, 0.8 * Math.min((this.W || 400) / (l[2] - l[0]), (this.H || 700) / (l[3] - l[1]))); }
   size() {
     const W = this.host.clientWidth, H = this.host.clientHeight; if (!W || !H) return;
     this.W = W; this.H = H; this.dpr = Math.min(2.5, devicePixelRatio || 1); this.M = Math.round(Math.min(170, Math.max(W, H) * 0.2));
@@ -64,10 +69,11 @@ export class CityMap {
   setPad(p) { const o = this.pad; if (o.t === p.t && o.r === p.r && o.b === p.b && o.l === p.l) return false; this.pad = p; return true; }
   px(x, y) { const [cx, cy] = this.mid(); return [cx + (x - this.v.x) * this.v.k, cy + (y - this.v.y) * this.v.k]; }
   world(px, py) { const [cx, cy] = this.mid(); return { x: this.v.x + (px - cx) / this.v.k, y: this.v.y + (py - cy) / this.v.k }; }
-  clamp(v) { v.k = Math.max(0.014, Math.min(1.7, v.k)); v.x = Math.max(this.lim[0], Math.min(this.lim[2], v.x)); v.y = Math.max(this.lim[1], Math.min(this.lim[3], v.y)); return v; }
+  clamp(v) { v.k = Math.max(this.far(), Math.min(1.7, v.k)); v.x = Math.max(this.lim[0], Math.min(this.lim[2], v.x)); v.y = Math.max(this.lim[1], Math.min(this.lim[3], v.y)); return v; }
   go(x, y, k = this.v.k, ms = 600) { const to = this.clamp({ x, y, k }); if (still.matches || !ms) { this.v = to; this.anim = null; return; } this.vel = null; this.anim = { a: { ...this.v }, b: to, s: performance.now(), ms }; }
   frame(pts, w, h, maxK) { const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.min(maxK, w / (x1 - x0 || 1), h / (y1 - y0 || 1)) }; }
-  fit(pts, ms = 700, maxK = 0.6) { if (!pts.length || !this.W) return; const f = this.frame(pts, Math.max(60, this.W - this.pad.l - this.pad.r - 96), Math.max(60, this.H - this.pad.t - this.pad.b - 120), maxK); this.go(f.x, f.y - 14 / f.k, f.k, ms); }
+  // Справа внизу стоит круглая кнопка, метки под неё не прячем.
+  fit(pts, ms = 700, maxK = 0.6) { if (!pts.length || !this.W) return; const f = this.frame(pts, Math.max(60, this.W - this.pad.l - this.pad.r - 124), Math.max(60, this.H - this.pad.t - this.pad.b - 120), maxK); this.go(f.x + 14 / f.k, f.y - 14 / f.k, f.k, ms); }
   fly(now) {
     const a = this.anim; if (a) { const t = ease(Math.max(0, Math.min(1, (now - a.s) / a.ms))); this.v = { x: a.a.x + (a.b.x - a.a.x) * t, y: a.a.y + (a.b.y - a.a.y) * t, k: a.a.k * (a.b.k / a.a.k) ** t }; if (now - a.s >= a.ms) { this.anim = null; this.onRest?.(false); } }
     if (this.vel) { const d = this.vel, f = Math.min(3, (now - (d.at || now)) / 16.7); d.at = now; this.v = this.clamp({ ...this.v, x: this.v.x - d.x * f / this.v.k, y: this.v.y - d.y * f / this.v.k }); d.x *= 0.935 ** f; d.y *= 0.935 ** f; if (Math.hypot(d.x, d.y) < 0.3) { this.vel = null; this.onRest?.(true); } }
@@ -110,7 +116,7 @@ export class CityMap {
     const T = city.tile, out = [];
     for (let i = Math.floor(a.x / T); i <= Math.floor(z.x / T); i++) for (let j = Math.floor(a.y / T); j <= Math.floor(z.y / T); j++) {
       const k = i + '_' + j; if (!city.tiles.has(k)) continue; const h = this.homes.get(k);
-      if (h === undefined) { this.homes.set(k, null); loadTile(k).then(d => { this.homes.set(k, this.pack(d, i * T, j * T)); this.dirty = true; }).catch(() => setTimeout(() => this.homes.delete(k), 5000)); }
+      if (h === undefined) { const all = this.homes; all.set(k, null); loadTile(k).then(d => { all.set(k, this.pack(d, i * T, j * T)); this.dirty = true; }).catch(() => setTimeout(() => all.delete(k), 5000)); }
       else if (h) out.push(h);
     }
     return out;
@@ -148,6 +154,12 @@ export class CityMap {
       c.fillStyle = TINT[kind] || C.ink; c.beginPath(); c.arc(x, y, 9.5, 0, 7); c.fill(); c.lineWidth = 1.5; c.strokeStyle = C.halo; c.stroke(); c.save(); c.translate(x - 5.9, y - 5.9); c.scale(11.8 / 256, 11.8 / 256); c.fillStyle = C.glyph; c.fill(icon(kind)); c.restore();
       c.textAlign = 'center'; c.strokeStyle = C.halo; c.lineWidth = 3.5; c.strokeText(s, x, y + 19); c.fillStyle = C.place; c.fillText(s, x, y + 19); return true;
     };
+    c.textAlign = 'center';
+    for (const w of city.towns) {
+      const [font, a, b] = TOWN[w.r]; if (k < a || k > b || !see([w.x, w.y, w.x, w.y])) continue;
+      const [x, y] = px(w.x, w.y); c.font = font + FONT; const hw = c.measureText(w.n[L]).width / 2 + 6; if (!put([x - hw, y - 12, x + hw, y + 12])) continue;
+      c.strokeStyle = C.halo; c.lineWidth = 4; c.strokeText(w.n[L], x, y); c.fillStyle = C.place; c.fillText(w.n[L], x, y);
+    }
     if (k > 0.03) for (const p of city.places) if (see([p.x, p.y, p.x, p.y])) poi(p, p.n[L], p.kind, true);
     const min = [0.02, 0.035, 0.05, 0.12, 0.2]; let n = 0; c.textAlign = 'center';
     for (const l of city.labels) {

@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { offerFor, orderOf, accept, arrive, start, finish, release, posOf, progress, doneToday, dayKey, OFFER_MS, FEE } from './sim.js';
 import { ic, star, btn, line, group, way, plate, look, carPic, carName, avatar, live, toast } from './ui.js';
 import { prefText, unread } from './passenger.js';
+import { user, face } from './account.js';
 const v = { photo: null, err: '' }; let map, app, ap = {}, lastFit = 0, touched = -1e9, shown = '';
 const paid = s => [...s.orders].reverse().find(o => o.driver === 'me' && o.st === 'done' && o.paid === false);
 const near = (s, o) => { if (ap.id !== o.id) { const r = route(posOf(s, s.drivers.me), o.from); ap = { id: o.id, r }; } return ap.r; };
@@ -15,7 +16,7 @@ const wish = o => { const x = prefText(o); return x ? `<p class="noteb">${ic('ch
 export default {
   name: 'driver',
   init(m, a) { map = m; app = a; },
-  enter() { touched = -1e9; camera(true); }, lift() { touched = performance.now(); }, refit() { camera(true); }, locate: () => true,
+  moved() { ap = {}; shown = ''; v.photo = null; }, enter() { touched = -1e9; camera(true); }, lift() { touched = performance.now(); }, refit() { camera(true); }, locate: () => true,
   key(s) { const o = orderOf(s, 'me'), of = offerFor(s, 'me'), p = paid(s); return of ? 'of' + of.id : o ? o.id + o.st : p ? 'pay' : s.me.online ? 'on' : 'off'; },
   float(s) {
     const o = orderOf(s, 'me'), { sum, fee } = earned(s), m = `<button type="button" class="fab" data-act="menu" aria-label="${t('menu')}">${ic('menu')}</button>`;
@@ -27,12 +28,12 @@ export default {
     if (of) { const r = near(s, of) || { len: 0, sec: 60 }; return `<div class="offer"><div class="tag">${t('newOrder')} · ${t(of.tf)}</div><p class="sum">${som(of.price)}</p><div class="duo"><div><b>${mins(r.sec)}</b><small>${t('toClient')}, ${dist(r.len)}</small></div><div><b>${mins(of.sec)}</b><small>${t('tripLen')}, ${dist(of.len)}</small></div></div>${way(of)}${wish(of)}${of.src === 'me' ? `<p class="mut">${t('yourOrder')}</p>` : ''}<button type="button" class="btn main drain" data-act="accept"><i></i><span>${t('accept')}</span><b data-live="sec"></b></button>${btn('decline', t('decline'), 'soft')}</div>`; }
     if (o) {
       const [h, b, a] = { going: ['goClient', 'atPlace', 'at'], waiting: ['waitClient', 'startTrip', 'go'], trip: ['inTrip', 'endTrip', 'end'] }[o.st];
-      return `<div class="hd"><h1>${t(h)}${o.st === 'waiting' ? '' : ` <span data-live="eta"></span>`}</h1><p class="mut">${esc(pick((o.st === 'trip' ? o.to : o.from).n))}${o.st === 'waiting' ? '' : `, <span data-live="left"></span>`}</p></div><div class="drv">${avatar(pick(o.rider))}<span class="tx"><b>${esc(pick(o.rider))}</b><small>${t('cashS')}, ${som(o.price)}</small></span><button type="button" class="ib g" data-act="open" data-id="chat" data-arg="${o.id}" aria-label="${t('write')}" ${unread(o, 'drv') ? 'data-dot' : ''}>${ic('chat')}</button></div><div class="fold"><div>${way(o)}${wish(o)}</div></div>${btn(a, t(b), 'main')}${o.st === 'trip' ? '' : btn('refuse', t('refuse'), 'text')}`;
+      return `<div class="hd"><h1>${t(h)}${o.st === 'waiting' ? '' : ` <span data-live="eta"></span>`}</h1><p class="mut">${esc(pick((o.st === 'trip' ? o.to : o.from).n))}${o.st === 'waiting' ? '' : `, <span data-live="left"></span>`}</p></div><div class="drv">${o.src === 'me' && user() ? face() : avatar(pick(o.rider))}<span class="tx"><b>${esc(pick(o.rider))}</b><small>${t('cashS')}, ${som(o.price)}</small></span><button type="button" class="ib g" data-act="open" data-id="chat" data-arg="${o.id}" aria-label="${t('write')}" ${unread(o, 'drv') ? 'data-dot' : ''}>${ic('chat')}</button></div><div class="fold"><div>${way(o)}${wish(o)}</div></div>${btn(a, t(b), 'main')}${o.st === 'trip' ? '' : btn('refuse', t('refuse'), 'text')}`;
     }
     if (p) return `<div class="fin"><p class="mut">${t('take')}</p><p class="sum">${som(p.price)}</p></div>${way(p)}${btn('paid', t('nextOrder'), 'main')}`;
     const sw = `<div class="seg" role="radiogroup" aria-label="${t('status')}"><button type="button" role="radio" aria-checked="${!on}" data-act="busy">${t('busy')}</button><button type="button" role="radio" aria-checked="${on}" data-act="online">${t('online')}</button></div>`, { l, fee, sum } = earned(s);
-    const ins = ['none', 'bad'].includes(me.ins.st) ? group(line({ act: 'open', id: 'docs', icon: 'camera', title: t(me.ins.st === 'bad' ? 'insBadMsg' : 'insNoneMsg'), sub: t('insNeed'), cls: 'hot' })) : '';
-    return `${sw}<div class="hd"><h1>${t(on ? 'waitTitle' : 'offTitle')}</h1><p class="mut">${t(on ? 'waitSub' : 'offSub')}</p></div>${on ? '<div class="wait"><i></i></div>' : ''}<div class="fold"><div><div class="trio"><button type="button" data-act="open" data-id="money"><b>${som(sum - fee)}</b><small>${t('net')}</small></button><div><b>${l.length}</b><small>${t('ridesN')}</small></div><div><b>${me.rating.toFixed(2).replace('.', ',')}</b><small>${t('ratingW')}</small></div></div>${ins}</div></div>${on ? '' : btn('online', t('goOnline'), 'main')}`;
+    const ins = ['none', 'bad'].includes(me.ins.st) ? group(line({ act: 'open', id: 'docs', icon: 'camera', title: t(me.ins.st === 'bad' ? 'insBadMsg' : 'insNoneMsg'), sub: t('insNeed'), cls: 'hot' })) : '', job = on ? '' : `<div class="job">${group(line({ act: 'open', id: 'city', icon: 'town', title: t('cityJob'), end: esc(pick(city.hub.n)) }))}</div>`;
+    return `${sw}<div class="hd"><h1>${t(on ? 'waitTitle' : 'offTitle')}</h1><p class="mut">${t(on ? 'waitSub' : 'offSub')}</p></div>${on ? '<div class="wait"><i></i></div>' : ''}<div class="fold"><div><div class="trio"><button type="button" data-act="open" data-id="money"><b>${som(sum - fee)}</b><small>${t('net')}</small></button><div><b>${l.length}</b><small>${t('ridesN')}</small></div><div><b>${me.rating.toFixed(2).replace('.', ',')}</b><small>${t('ratingW')}</small></div></div>${ins}${job}</div></div>${on ? '' : btn('online', t('goOnline'), 'main')}`;
   },
   live(root, s, now) {
     const o = orderOf(s, 'me'), of = offerFor(s, 'me', now), k = (o?.id || '') + (o?.st || '') + (of?.id || ''); if (k !== shown) { const was = shown; shown = k; if (app.mode === 'driver') { camera(true); if (of && was !== k) app.buzz([120, 80, 120]); } }
@@ -51,7 +52,10 @@ export default {
     return { cars: [me], pulse: s.me.online ? p : null };
   },
   async act(a) {
-    if (a === 'online') { store.commit(s => { s.me.online = true; s.me.nextOffer = Date.now() + 3500; }); app.refresh(); camera(true); }
+    if (a === 'online') {
+      if (!user()) return app.login(() => this.act('online'));
+      const s = store.get(); if (['none', 'bad'].includes(s.drivers.me.ins.st) && !s.me.online) { const r = await app.ask({ title: t('insAskT'), text: t('insAskS'), yes: t('insAskY'), alt: t('insAskN') }); if (r === true) return app.open('docs'); if (!r) return; }
+      store.commit(s => { s.me.online = true; s.me.nextOffer = Date.now() + 3500; }); app.refresh(); camera(true); }
     else if (a === 'busy') { store.commit(s => { s.me.online = false; }); app.refresh(); }
     else if (a === 'accept') { store.commit(s => { const o = offerFor(s, 'me'); if (!o) return false; accept(s, o, 'me'); }); app.refresh(); }
     else if (a === 'decline') { store.commit(s => { const o = offerFor(s, 'me'); if (!o) return false; o.declined.push('me'); delete o.offer; s.me.nextOffer = Date.now() + 5000; }); app.refresh(); camera(true); }

@@ -2,7 +2,7 @@
   "id": "./",
   "name": "BARAM такси",
   "short_name": "BARAM",
-  "description": "Такси в Бишкеке. Тестовая версия.",
+  "description": "Такси в Бишкеке, Оше, Манасе и на Иссык-Куле. Тестовая версия.",
   "lang": "ru",
   "start_url": "./index.html",
   "scope": "./",

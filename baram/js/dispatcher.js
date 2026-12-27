@@ -1,19 +1,24 @@
 import { t, pick, esc, som, dist, mins, hm, dmy } from './i18n.js';
 import * as store from './store.js';
 import { isActive, isFree, orderOf, posOf, progress, nearest, accept, release, cancel, doneToday } from './sim.js';
-import { ic, star, btn, line, way, plate, look, carPic, carName, live } from './ui.js';
+import { ic, star, btn, line, chip, way, plate, look, carPic, carName, live } from './ui.js';
 import { prefText } from './passenger.js';
+import { city } from './geo.js';
 const v = { tab: 'orders', f: 'active', q: '', sel: null, drv: null, pickFor: null }; let map, app;
 const low = s => String(s).toLowerCase(), you = d => d.id === 'me' ? ` (${t('you')})` : '';
 const dst = (s, d) => orderOf(s, d.id) ? 'busy' : isFree(s, d) ? 'free' : 'off';
+// Сначала заказы, которым нужна машина.
+const NEED = { search: 0, going: 1, waiting: 2, trip: 3 };
 const drop = () => { v.sel = v.drv = v.pickFor = null; };
 
 export default {
   name: 'dispatcher', init(m, a) { map = m; app = a; a.showTab = k => { v.tab = k; v.q = ''; drop(); a.back(); a.refresh(); }; },
-  enter() { const s = store.get(), p = Object.values(s.drivers).filter(d => dst(s, d) !== 'off').map(d => posOf(s, d)); s.orders.filter(isActive).forEach(o => p.push(o.from)); app.layout(); map.fit(p, 700, 0.12); },
+  moved: drop,
+  // Показываем выбранный город: машины и заказы вокруг него.
+  enter(now) { const s = store.get(), h = city.hub, by = p => Math.hypot(p.x - h.x, p.y - h.y) < h.rad * 1.8, p = [...Object.values(s.drivers).filter(d => dst(s, d) !== 'off').map(d => posOf(s, d)), ...s.orders.filter(isActive).map(o => o.from)].filter(by); app.layout(); map.fit(p.length > 1 ? p : [{ x: h.x - h.rad, y: h.y - h.rad }, { x: h.x + h.rad, y: h.y + h.rad }], now === true ? 0 : 700, 0.12); },
   lift() {}, rest() {}, locate: () => true, key: () => v.tab,
   float(s) {
-    const D = Object.values(s.drivers), n = k => D.filter(d => dst(s, d) === k).length; return `<button type="button" class="fab" data-act="menu" aria-label="${t('menu')}">${ic('menu')}</button><div class="legend"><span><i class="free"></i>${t('free')} <b>${n('free')}</b></span><span><i class="busy"></i>${t('onOrder')} <b>${n('busy')}</b></span><span><i class="look"></i>${t('lookingCar')} <b>${s.orders.filter(o => o.st === 'search').length}</b></span></div>`;
+    const D = Object.values(s.drivers), n = k => D.filter(d => dst(s, d) === k).length; return `<button type="button" class="fab" data-act="menu" aria-label="${t('menu')}">${ic('menu')}</button>${chip()}<div class="legend"><span><i class="free"></i>${t('free')} <b>${n('free')}</b></span><span><i class="busy"></i>${t('onOrder')} <b>${n('busy')}</b></span><span><i class="look"></i>${t('lookingCar')} <b>${s.orders.filter(o => o.st === 'search').length}</b></span></div>`;
   },
   view(s) {
     const pend = Object.values(s.drivers).filter(d => d.ins.st === 'pending').length, act = s.orders.filter(isActive).length;
@@ -46,7 +51,7 @@ function select(o) { v.sel = o.id; v.drv = null; v.pickFor = null; app.refresh()
 const reveal = () => document.querySelector('#panel [aria-expanded=true]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 const find = ph => `<label class="find">${ic('search')}<input id="find" type="search" autocomplete="off" placeholder="${t(ph)}" aria-label="${t(ph)}"></label>`;
 function orders(s) {
-  const q = low(v.q.trim()), all = [...s.orders].sort((a, b) => (isActive(b) - isActive(a)) || (b.t.done || b.t.created) - (a.t.done || a.t.created)), list = all.filter(o => (v.f === 'all' || (v.f === 'active') === isActive(o)) && (!q || low([o.no, ...o.from.n, ...o.to.n, ...(s.drivers[o.driver]?.n || []), s.drivers[o.driver]?.plate].join(' ')).includes(q))).slice(0, 60);
+  const q = low(v.q.trim()), all = [...s.orders].sort((a, b) => (isActive(b) - isActive(a)) || (isActive(a) ? NEED[a.st] - NEED[b.st] : 0) || (b.t.done || b.t.created) - (a.t.done || a.t.created)), list = all.filter(o => (v.f === 'all' || (v.f === 'active') === isActive(o)) && (!q || low([o.no, ...o.from.n, ...o.to.n, ...(s.drivers[o.driver]?.n || []), s.drivers[o.driver]?.plate].join(' ')).includes(q))).slice(0, 60);
   return `${find('findPh')}<div class="chips">${['active', 'finished', 'all'].map(k => `<button type="button" aria-pressed="${v.f === k}" data-act="f" data-id="${k}">${t(k)}</button>`).join('')}</div>
   <div class="grow" data-scroll="orders">${list.map(o => { const d = s.drivers[o.driver || o.was], on = v.sel === o.id; return `<article class="ocard${on ? ' on' : ''}"><button type="button" data-act="sel" data-id="${o.id}" aria-expanded="${on}"><span class="l1"><mark class="${o.st}">${t('s_' + o.st)}</mark><small>№${o.no}<s>, ${hm(o.t.created)}</s></small><strong>${som(o.price)}</strong></span>${way(o).replaceAll('<p>', '<span class="p">').replaceAll('</p>', '</span>')}<span class="l2">${esc(pick(o.rider))}${o.src === 'me' ? `, ${t('fromApp')}` : ''}${d ? ` · ${esc(pick(d.n))}${you(d)}` : ''}${o.rate && o.st === 'done' ? ` · ${star(true)}${o.rate}` : ''}${o.issue ? ` · <em>${t('issueB')}</em>` : ''}</span></button>${on ? detail(s, o, d) : ''}</article>`; }).join('')}${list.length ? '' : `<p class="mut pad">${t('noOrders')}</p>`}</div>`;
 }

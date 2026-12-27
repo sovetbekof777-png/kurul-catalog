@@ -1,19 +1,24 @@
-// Город: граф улиц, привязка точек, маршруты, названия и поиск.
-// Координаты в метрах от центра: x на восток, y на юг.
-export const LAT0 = 42.8746, LON0 = 74.6036;
-const M_LAT = 111132, M_LON = 111320 * Math.cos(LAT0 * Math.PI / 180);
+// Область: граф улиц, привязка точек, маршруты, названия и поиск.
+// Координаты в метрах от центра области: x на восток, y на юг.
+import { REGIONS } from './regions.js';
+const M_LAT = 111132; let LAT0 = 42.8746, LON0 = 74.6036, M_LON = 1;
 export const toXY = (lat, lon) => ({ x: (lon - LON0) * M_LON, y: (LAT0 - lat) * M_LAT });
+export const regionOf = id => REGIONS.find(r => r.id === id) || REGIONS[0];
+// Область, внутри которой стоит человек, и ближайший к нему главный город.
+export function regionAt(lat, lon) {
+  const r = REGIONS.find(r => r.edge.some(e => { let on = false; for (let i = 0, j = e.length - 2; i < e.length; j = i, i += 2) if ((e[i] > lat) !== (e[j] > lat) && lon < (e[j + 1] - e[i + 1]) * (lat - e[i]) / (e[j] - e[i]) + e[i + 1]) on = !on; return on; })); if (!r) return null;
+  const d = r.towns.map(t => Math.hypot(t[2] - lat, (t[3] - lon) * 0.75)); return { id: r.id, town: d.indexOf(Math.min(...d)) };
+}
 
-// Классы улиц: 0 магистраль, 1 главная, 2 крупная, 3 средняя, 4 жилая. Средняя скорость с учётом светофоров, км/ч.
-const KMH = [55, 34, 30, 26, 19];
-const MAX_MS = KMH[0] / 3.6;
+// Классы улиц: 0 магистраль, 1 главная, 2 крупная, 3 средняя, 4 жилая. Средняя скорость, км/ч: в городе со светофорами и за городом.
+const KMH = [55, 34, 30, 26, 19], OPEN = [78, 70, 60, 48, 28], MAX_MS = OPEN[0] / 3.6, ms = w => (w.far ? OPEN : KMH)[w.c] / 3.6;
 
-export const city = { ready: false, src: '', names: [], ways: [], places: [], water: [], parks: [], rail: [], corners: [], labels: [], tile: 2000, tiles: new Set(), poi: null, addr: null };
+export const city = { ready: false, id: '', src: '', hubs: [], hub: null };
 let X, Y, head, nxt, to, len, wayOf, ok, grid;
 const CELL = 160, key = (cx, cy) => (cx + 4000) * 8192 + (cy + 4000);
 
-export async function loadCity(onBytes) {
-  const res = await fetch('data/map.json');
+export async function loadCity(id, onBytes) {
+  const res = await fetch(`data/${id}/map.json`);
   if (!res.ok) throw new Error('map ' + res.status);
   let text;
   if (res.body?.getReader) {
@@ -21,18 +26,29 @@ export async function loadCity(onBytes) {
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onBytes?.(got); }
     text = await new Blob(parts).text();
   } else text = await res.text();
-  build(JSON.parse(text));
+  const d = JSON.parse(text), r = regionOf(id); [LAT0, LON0] = r.c; M_LON = 111320 * Math.cos(LAT0 * Math.PI / 180); extras = homes = G = FROM = null;
+  Object.assign(city, { id, places: [], corners: [], labels: [], poi: null, addr: null, hubs: r.towns.map(([ru, ky, la, lo, rad]) => ({ n: [ru, ky], ...toXY(la, lo), rad })) }); city.hub = city.hubs[0]; build(d);
 }
+export const setHub = i => (city.hub = city.hubs[i] || city.hubs[0]);
+// Главный город рядом с точкой.
+export const hubAt = (x, y, max = 14000) => { let b = null; for (const h of city.hubs) { const d = Math.hypot(h.x - x, h.y - y); if (d < max) { max = d; b = h; } } return b; };
+// К какому городу или селу относится точка. Большой город «дотягивается» дальше села, как в tools/build_map.py.
+const REACH = [7000, 3500, 1700, 900];
+export function townAt(x, y) { let b = null, m = 1.9; for (const t of city.towns) { const d = Math.hypot(t.x - x, t.y - y) / (t.r || city.id !== 'bishkek' ? REACH[t.r] : 11000); if (d < m) { m = d; b = t; } } return b; }
+const main = t => !t || t.n[0] === city.hubs[0].n[0];
+// Адрес не в главном городе дополняем названием города или села.
+export const withTown = (n, x, y) => { const w = townAt(x, y); return main(w) || n[0].includes(w.n[0]) ? n : [n[0] + ', ' + w.n[0], n[1] + ', ' + w.n[1]]; };
 
 // Дома вокруг экрана, места и адреса подгружаются отдельно, чтобы приложение открывалось быстро.
-const json = async f => { const r = await fetch('data/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); };
+const json = async f => { const r = await fetch(`data/${city.id}/${f}`); if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); };
 export const loadTile = k => json(`b/${k}.json`);
-let extras; export const loadExtras = () => extras ||= Promise.all([json('places.json'), json('addr.json')]).then(([pl, ad]) => {
+let extras; export const loadExtras = () => extras ||= (id => Promise.all([json('places.json'), json('addr.json')]).then(([pl, ad]) => {
+  if (id !== city.id) return;
   const FROM = { mall: 0.24, market: 0.24, park: 0.24, uni: 0.3, culture: 0.34, med: 0.4, hotel: 0.42, faith: 0.5, fuel: 0.55, gov: 0.62, sport: 0.62, school: 0.62, bank: 0.7, food: 0.72, pharm: 0.72, shop: 0.8, auto: 0.95, beauty: 1, office: 1 };
   city.poi = pl.p.map(([ru, ky, k, x, y]) => ({ n: [ru, ky || ru], kind: pl.kinds[k], x, y, key: norm(ru + ' ' + (ky || '')), min: FROM[pl.kinds[k]] })).filter(p => !city.places.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 260 && (p.key.includes(norm(q.n[0]).split(' ')[0]) || norm(q.n[0]).includes(norm(p.n[0])))));
   city.addr = ad.map(([ru, ky, h]) => ({ n: [ru, ky], h })); homes = new Map();
   city.addr.forEach((s, i) => { for (let j = 0; j < s.h.length; j += 3) { const k = key(Math.floor(s.h[j + 1] / 100), Math.floor(s.h[j + 2] / 100)); let g = homes.get(k); if (!g) homes.set(k, g = []); g.push(i, j); } });
-}).catch(e => { extras = null; throw e; });
+}).catch(e => { if (id === city.id) extras = null; throw e; }))(city.id);
 let homes = null;
 const full = (s, no) => [s.n[0] + ', ' + no, s.n[1] + ', ' + no];
 // Ближайший дом с номером.
@@ -50,10 +66,11 @@ function build(d) {
   X = new Float64Array(n); Y = new Float64Array(n);
   for (let i = 0; i < n; i++) { X[i] = flat[2 * i]; Y[i] = flat[2 * i + 1]; }
   let segs = 0;
-  city.ways = d.ways.map(w => { const ids = []; let id = 0; for (let i = 3; i < w.length; i++) ids.push(id += w[i]); segs += ids.length - 1; return { c: w[0], n: w[1], one: w[2], ids }; });
+  city.ways = d.ways.map(w => { const ids = []; let id = 0; for (let i = 3; i < w.length; i++) ids.push(id += w[i]); segs += ids.length - 1; return { c: w[0], n: w[1], one: w[2] & 1, far: w[2] & 2, ids }; });
   city.water = (d.water || []).map(undelta); city.parks = (d.parks || []).map(undelta); city.rail = (d.rail || []).map(undelta);
   city.places = d.places.map(p => ({ n: [p[0], p[1]], kind: p[2] === 'shop' ? 'mall' : p[2], x: p[3], y: p[4] }));
 
+  city.towns = d.towns.map(([ru, ky, r, x, y]) => ({ n: [ru, ky], r, x, y }));
   city.tile = d.tile || 2000; city.tiles = new Set(d.tiles || []);
 
   head = new Int32Array(n).fill(-1); nxt = new Int32Array(segs * 2); to = new Int32Array(segs * 2);
@@ -143,7 +160,7 @@ export function snap(x, y, { named = false, drive = true } = {}) {
   return best;
 }
 
-let G, S, P, stamp = 0;
+let G = null, S, P, stamp = 0;
 const heap = { k: [], v: [], push(k, v) { const { k: K, v: V } = this; let i = K.length; K.push(k); V.push(v); while (i) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; } K[i] = k; V[i] = v; },
   pop() { const { k: K, v: V } = this, r = V[0], k = K.pop(), v = V.pop(), n = K.length; if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; } K[i] = k; V[i] = v; } return r; } };
 
@@ -152,7 +169,7 @@ export function route(A, B) {
   const s = snap(A.x, A.y), g = snap(B.x, B.y); if (!s || !g) return null;
   const n = X.length; if (!G) { G = new Float64Array(n); S = new Int32Array(n); P = new Int32Array(n); }
   stamp++; heap.k.length = heap.v.length = 0;
-  const cost = (l, w) => l / (KMH[w.c] / 3.6), h = i => Math.hypot(X[i] - g.x, Y[i] - g.y) / MAX_MS;
+  const cost = (l, w) => l / ms(w), h = i => Math.hypot(X[i] - g.x, Y[i] - g.y) / MAX_MS;
   const same = s.w === g.w && s.a === g.a && s.b === g.b;
   if (same && (!s.w.one || g.t >= s.t)) return finish([[s.x, s.y], [g.x, g.y]], [s.w]);
   const relax = (i, c, e) => { if (S[i] !== stamp || c < G[i]) { S[i] = stamp; G[i] = c; P[i] = e; heap.push(c + h(i), i); } };
@@ -170,7 +187,7 @@ export function route(A, B) {
   for (;;) { pts.push([X[u], Y[u]]); const e = P[u]; if (e < 0) { ws.push(s.w); break; } ws.push(city.ways[wayOf[e]]); u = fromOf(e, u); }
   pts.push([s.x, s.y]); return finish(pts.reverse(), ws.reverse());
 }
-let FROM; function fromOf(e) { if (!FROM) { FROM = new Int32Array(to.length); for (let a = 0; a < X.length; a++) for (let i = head[a]; i >= 0; i = nxt[i]) FROM[i] = a; } return FROM[e]; }
+let FROM = null; function fromOf(e) { if (!FROM) { FROM = new Int32Array(to.length); for (let a = 0; a < X.length; a++) for (let i = head[a]; i >= 0; i = nxt[i]) FROM[i] = a; } return FROM[e]; }
 
 function finish(pts, ws) {
   const flat = [], steps = []; let L = 0, sec = 0, last = null, name = -1;
@@ -182,7 +199,7 @@ function finish(pts, ws) {
         const d = Math.atan2(Math.sin(a - last), Math.cos(a - last)), turn = Math.abs(d) > 2.6 ? 'back' : d > 0.6 ? 'right' : d < -0.6 ? 'left' : 'on';
         if (turn !== 'on' || name < 0) steps.push([Math.round(L), turn, w.n]);
       }
-      if (w.n >= 0) name = w.n; last = a; L += l; sec += l / (KMH[w.c] / 3.6);
+      if (w.n >= 0) name = w.n; last = a; L += l; sec += l / ms(w);
     }
     flat.push(Math.round(pts[i][0]), Math.round(pts[i][1]));
   }
@@ -202,10 +219,16 @@ export function along(r, f) {
 }
 
 // Название точки: место, дом с номером, а где номеров нет, угол улиц: «Киевская / Манаса».
-export function nameAt(x, y) {
+export const nameAt = (x, y) => withTown(bare(x, y), x, y);
+// Во многих сёлах у улиц нет названий: подскажем водителю ближайшее место.
+function beside(x, y) {
+  let b = null, m = 250; for (const p of city.poi || []) { const d = Math.hypot(p.x - x, p.y - y); if (d < m) { m = d; b = p; } }
+  if (!b) return null; const q = i => b.n[i].replace(/[«»"]/g, ''); return [`Рядом с «${q(0)}»`, `«${q(1)}» жанында`];
+}
+function bare(x, y) {
   const pl = city.places.find(p => Math.hypot(p.x - x, p.y - y) < 40); if (pl) return pl.n;
   const h = houseAt(x, y); if (h) return h;
-  const s = snap(x, y, { named: true, drive: false }); if (!s) return ['Бишкек', 'Бишкек'];
+  const s = snap(x, y, { named: true, drive: false }); if (!s || s.d > 260) return beside(x, y) || townAt(x, y)?.n || ['Точка на карте', 'Картадагы чекит'];
   let best = null; for (const c of city.corners) if (c.a === s.w.n || c.b === s.w.n) { const d = Math.hypot(c.x - x, c.y - y) + c.r * 12; if (!best || d < best.d) best = { d, c }; }
   const A = city.names[s.w.n]; if (!best || best.d > 450) return houseAt(x, y, 90) || A;
   const B = city.names[best.c.a === s.w.n ? best.c.b : best.c.a]; return [A[0] + ' / ' + B[0], A[1] + ' / ' + B[1]];
@@ -218,18 +241,31 @@ const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/ң/g, 'н').repl
 const words = s => norm(s).split(/[^a-zа-я0-9]+/).filter(Boolean), SKIP = /^(ул|улица|пр|проспект|просп|дом|д|и|угол|коч|кочосу|бул|бульвар|мкр)$/;
 export function search(q, lang, near) {
   const tk = words(q).filter(w => !SKIP.test(w)); if (!tk.length) return [];
-  const all = (key, t) => { const w = key.split(/[^a-zа-я0-9]+/); return t.every(t => w.some(w => w.startsWith(t))); }, old = n => n[0].split(' / ').map(p => OLD[p] || '').join(' '), hit = (n, t = tk) => all(norm(n[0] + ' ' + n[1] + ' ' + old(n)), t);
-  const far = p => near ? Math.hypot(p.x - near.x, p.y - near.y) / 1e5 : 0, out = city.places.filter(p => hit(p.n)).map(p => ({ kind: p.kind, n: p.n, x: p.x, y: p.y, s: 0 }));
-  // Адрес: слова ищем в названии улицы, а то, что начинается с цифры, среди номеров домов.
-  const no = tk.length > 1 && /^\d/.test(tk.at(-1)) ? tk.at(-1) : null, st = no ? tk.slice(0, -1) : tk; let ways = 0;
-  for (const s of city.addr || []) if (hit(s.n, st)) { const h = s.h, exact = words(s.n[0]).some(w => w === st[0]) ? 0 : 0.2; if (no) { let m = 0; for (let i = 0; i < h.length && m < 6; i += 3) { const v = norm(String(h[i])); if (v.startsWith(no)) { m++; out.push({ kind: 'addr', n: full(s, h[i]), x: h[i + 1], y: h[i + 2], s: (v === no ? -1 : 0.6) + exact + far({ x: h[i + 1], y: h[i + 2] }) }); } } } else if (h.length > 6 && ways++ < 3) { const m = Math.floor(h.length / 6) * 3; out.push({ kind: 'street', n: s.n, x: h[m + 1], y: h[m + 2], s: 0.3 + exact }); } }
-  if (city.poi) { let m = 0; for (const p of city.poi) if (all(p.key, tk) && m++ < 60) out.push({ kind: p.kind, n: p.n, x: p.x, y: p.y, poi: 1, s: (norm(p.n[lang]).startsWith(tk[0]) ? 0.5 : 0.9) + far(p) }); }
-  const streets = new Set(); city.names.forEach((n, i) => { if (hit(n)) streets.add(i); });
-  if (!no) for (const i of streets) out.push(...city.corners.filter(c => c.a === i || c.b === i).sort((p, q) => p.r - q.r || Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y)).slice(0, streets.size > 3 ? 1 : 4).map(c => ({ kind: 'corner', n: cornerName(c), x: c.x, y: c.y, s: 1.2 + c.r / 10 })));
-  if (tk.length > 1 && !no) for (const c of city.corners) { const n = cornerName(c); if (hit(n) && !streets.has(c.a) && !streets.has(c.b)) out.push({ kind: 'corner', n, x: c.x, y: c.y, s: 0.1 + c.r / 10 }); }
-  const seen = new Set(); return out.sort((a, b) => a.s - b.s).filter(o => { const k = o.n[lang] + (o.poi ? Math.round(o.x / 150) + ':' + Math.round(o.y / 150) : ''); return !seen.has(k) && seen.add(k); }).slice(0, 20);
+  // «Узген Ленина 12»: название города отделяем и ищем ещё и внутри него.
+  let pal = null, rest = null; if (tk.length > 1) for (const w of city.towns) for (const n of w.n) { const k = words(n), r = tk.filter(x => !k.includes(x)); if (k.every(x => tk.includes(x)) && r.some(x => !/^\d/.test(x)) && (!pal || w.r < pal.r)) { pal = w; rest = r; } }
+  const out = [...find(tk, lang, near), ...(pal ? find(rest, lang, pal, pal).map(o => ({ ...o, s: o.s - 0.5 })) : [])];
+  const seen = new Set(); return out.sort((a, b) => a.s - b.s).filter(o => { const k = o.n[lang] + (o.poi ? Math.round(o.x / 150) + ':' + Math.round(o.y / 150) : o.kind === 'town' ? Math.round(o.x / 9e3) : townAt(o.x, o.y)?.n[0]); return !seen.has(k) && seen.add(k); }).slice(0, 20);
 }
-export function randomSpot(rnd, x = 0, y = 0, rad = 6000) {
-  for (let i = 0; i < 60; i++) { const c = city.corners[Math.floor(rnd() * city.corners.length)]; if (c && c.r < 8 && Math.hypot(c.x - x, c.y - y) < rad) { const s = snap(c.x, c.y); if (s && s.d < 5) return { x: Math.round(c.x), y: Math.round(c.y), n: cornerName(c) }; } }
-  const p = city.places[Math.floor(rnd() * city.places.length)]; return { x: p.x, y: p.y, n: p.n };
+function find(tk, lang, near, pal) {
+  const inTown = p => !pal || Math.hypot(p.x - pal.x, p.y - pal.y) < REACH[pal.r] * 1.6;
+  const all = (key, t) => { const w = key.split(/[^a-zа-я0-9]+/); return t.every(t => w.some(w => w.startsWith(t))); }, old = n => city.id === 'bishkek' ? n[0].split(' / ').map(p => OLD[p] || '').join(' ') : '', hit = (n, t = tk) => all(norm(n[0] + ' ' + n[1] + ' ' + old(n)), t);
+  const gap = p => near ? Math.hypot(p.x - near.x, p.y - near.y) : 0, far = p => gap(p) / 6e4, out = city.places.filter(p => hit(p.n) && inTown(p)).map(p => ({ kind: p.kind, n: p.n, x: p.x, y: p.y, s: far(p) }));
+  if (!pal) for (const w of city.towns) if (hit(w.n)) { const main = city.hubs.some(h => h.n[0] === w.n[0] && Math.hypot(h.x - w.x, h.y - w.y) < 4e3); out.push({ kind: 'town', n: w.n, x: w.x, y: w.y, s: main ? far(w) / 8 - 0.4 : w.r * 0.25 - 0.4 + far(w) / 3 }); }
+  // Адрес: слова ищем в названии улицы, а то, что начинается с цифры, среди номеров домов.
+  const no = tk.length > 1 && /^\d/.test(tk.at(-1)) ? tk.at(-1) : null, st = no ? tk.slice(0, -1) : tk, ways = [];
+  for (const s of city.addr || []) if (hit(s.n, st)) { const h = s.h, exact = words(s.n[0]).some(w => w === st[0]) ? 0 : 0.2; if (no) { let m = 0; for (let i = 0; i < h.length && m < 6; i += 3) { const v = norm(String(h[i])), p = { x: h[i + 1], y: h[i + 2] }; if (v.startsWith(no) && inTown(p)) { m++; out.push({ kind: 'addr', n: full(s, h[i]), ...p, s: (v === no ? -1 : 0.6) + exact + far(p) }); } } } else if (h.length > 6) { const m = Math.floor(h.length / 6) * 3, p = { x: h[m + 1], y: h[m + 2] }; if (inTown(p)) ways.push({ kind: 'street', n: s.n, ...p, s: 0.3 + exact + far(p) }); } }
+  out.push(...ways.sort((a, b) => a.s - b.s).slice(0, 4));
+  if (city.poi) out.push(...city.poi.filter(p => all(p.key, tk) && inTown(p)).map(p => ({ kind: p.kind, n: p.n, x: p.x, y: p.y, poi: 1, s: (norm(p.n[lang]).startsWith(tk[0]) ? 0.5 : 0.9) + far(p) })).sort((a, b) => a.s - b.s).slice(0, 30));
+  const streets = new Set(); city.names.forEach((n, i) => { if (hit(n)) streets.add(i); });
+  if (!no) for (const i of streets) out.push(...city.corners.filter(c => (c.a === i || c.b === i) && inTown(c)).sort((p, q) => gap(p) / 400 + p.r - gap(q) / 400 - q.r).slice(0, streets.size > 3 ? 1 : 4).map(c => ({ kind: 'corner', n: cornerName(c), x: c.x, y: c.y, s: 1.2 + c.r / 10 + far(c) })));
+  if (tk.length > 1 && !no) for (const c of city.corners) { const n = cornerName(c); if (hit(n) && inTown(c) && !streets.has(c.a) && !streets.has(c.b)) out.push({ kind: 'corner', n, x: c.x, y: c.y, s: 0.1 + c.r / 10 + far(c) }); }
+  return out;
+}
+// Случайная точка в круге: угол улиц, а где у улиц нет названий, просто место у дороги.
+const pool = new Map();
+export function randomSpot(rnd, x, y, rad) {
+  const k = [city.id, Math.round(x / 500), Math.round(y / 500), Math.round(rad / 500)].join(); let l = pool.get(k); if (!l) { if (pool.size > 60) pool.clear(); pool.set(k, l = city.corners.filter(c => c.r < 8 && Math.hypot(c.x - x, c.y - y) < rad)); }
+  if (l.length > 12) for (let i = 0; i < 20; i++) { const c = l[Math.floor(rnd() * l.length)], s = snap(c.x, c.y); if (s && s.d < 5) return { x: Math.round(c.x), y: Math.round(c.y), n: withTown(cornerName(c), c.x, c.y) }; }
+  for (let i = 0; i < 30; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * rad, s = snap(x + Math.cos(a) * d, y + Math.sin(a) * d); if (s && s.d < 400) return { x: Math.round(s.x), y: Math.round(s.y), n: nameAt(s.x, s.y) }; }
+  const s = snap(x, y); return s && { x: Math.round(s.x), y: Math.round(s.y), n: nameAt(s.x, s.y) };
 }
