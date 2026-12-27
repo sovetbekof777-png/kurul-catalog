@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
-"""Собирает карту одной области из выгрузок OpenStreetMap (Overpass, `out geom`).
+"""Собирает одну карту страны из выгрузок OpenStreetMap (Overpass, `out geom`).
 
-    python3 -I build_map.py ОБЛАСТЬ ПАПКА_С_JSON ../data
+    python3 -I build_map.py ПАПКА ../data/kg
 
-ОБЛАСТЬ это ключ из regions.json (bishkek, osh, manas, ik). В папке ожидаются
-roads_*.json (улицы), area_*.json (парки, вода, рельсы), b_*.json (дома),
-poi_*.json (места и населённые пункты) и border.json (граница области).
-Пишет data/ОБЛАСТЬ/map.json, places.json, addr.json и дома плитками b/X_Y.json,
-а затем обновляет js/regions.js: список областей, их города и границы.
+В ПАПКЕ для каждой области из regions.json лежит своя папка (bishkek, chuy, osh,
+manas, ik), а в ней roads_*.json (улицы), area_*.json (парки, вода, рельсы),
+b_*.json (дома), poi_*.json (места и населённые пункты) и border.json (граница).
+Пишет data/kg/map.json, places.json, addr.json и дома плитками: b/X_Y.json по 5 км,
+а где застройка плотная, c/X_Y.json по 2,5 км.
 Данные © участники OpenStreetMap, лицензия ODbL.
 """
 import collections, glob, json, math, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REGIONS = json.load(open(os.path.join(HERE, 'regions.json')))
-R = REGIONS[sys.argv[1]]
-LAT0, LON0 = R['c']
-MLAT, MLON = 111132, 111320 * math.cos(math.radians(LAT0))
+# Одна коническая проекция на всю страну: начало в Бишкеке, расстояния верны до десятых долей процента.
+# То же самое считает toXY в js/geo.js.
+LAT0, LON0, P1, P2, RAD = 42.8746, 74.6036, math.radians(40), math.radians(42.7), 6374000
+_tan = lambda a: math.tan(math.pi / 4 + a / 2)
+CN = math.log(math.cos(P1) / math.cos(P2)) / math.log(_tan(P2) / _tan(P1))
+CF = RAD * math.cos(P1) * _tan(P1) ** CN / CN
+RHO0 = CF / _tan(math.radians(LAT0)) ** CN
 CLASS = {'motorway': 0, 'trunk': 0, 'primary': 1, 'secondary': 2, 'tertiary': 3}
-TILE = R.get('tile', 3000)  # сторона плитки с домами, метры
+TILES = ('b', 5000), ('c', 2500)  # папка и сторона плитки с домами, метры
+# Эту трассу берём целиком: на перевале она ненадолго выходит в область, которой у нас нет.
+THROUGH = ('Бишкек-Ош',)
+DENSE = 1500  # больше домов в большой плитке: делим её на четыре
 # Во сколько метров «дотягивается» населённый пункт, когда решаем, к какому относится адрес.
-REACH = {'city': R.get('reach', 7000), 'town': 3500, 'village': 1700, 'hamlet': 900}
+REACH = [7000, 3500, 1700, 900]
 KY = str.maketrans('ңөүҢӨҮ', 'ноуНОУ')
 KINDS = ['mall', 'market', 'uni', 'med', 'hotel', 'culture', 'park', 'gov', 'sport', 'school', 'bank', 'fuel', 'food', 'shop', 'pharm', 'faith', 'beauty', 'auto', 'office']
 KIND = {
@@ -33,9 +40,15 @@ KIND = {
 }
 
 
-def xy(p):
-    return round((p['lon'] - LON0) * MLON), round((LAT0 - p['lat']) * MLAT)
+def pos(lat, lon):
+    """Широта и долгота в метры: x на восток, y на юг."""
+    r, a = CF / _tan(math.radians(lat)) ** CN, CN * math.radians(lon - LON0)
+    return r * math.sin(a), r * math.cos(a) - RHO0
 
+
+def xy(p):
+    x, y = pos(p['lat'], p['lon'])
+    return round(x), round(y)
 
 
 def simplify(pts, tol):
@@ -120,13 +133,12 @@ class Border:
 
     def __init__(self, src):
         f = os.path.join(src, 'border.json')
-        self.rings, self.rows = [], None
+        self.rows = None
         if not os.path.exists(f):
             return
         self.rows = collections.defaultdict(list)
         for rel in json.load(open(f))['elements']:
             ways = [[(p['lon'], p['lat']) for p in m['geometry']] for m in rel['members'] if m['type'] == 'way' and m['role'] in ('outer', 'inner', '') and m.get('geometry')]
-            self.rings += join(ways)
             cross = collections.defaultdict(list)
             for w in ways:
                 for (x1, y1), (x2, y2) in zip(w, w[1:]):
@@ -142,15 +154,6 @@ class Border:
 
     def has(self, p):
         return self.rows is None or any(a <= p['lon'] <= b for a, b in self.rows.get(math.floor(p['lat'] / self.S), ()))
-
-    def rough(self, tol=1500):
-        """Упрощённая граница для js/regions.js: только большие кольца."""
-        out = []
-        for r in self.rings:
-            pts = ring([((x - LON0) * MLON, (LAT0 - y) * MLAT) for x, y in r], tol)
-            if len(pts) > 3 and area_of(pts) > 2e7:
-                out.append([round(v, 2) for p in pts for v in (LAT0 - p[1] / MLAT, LON0 + p[0] / MLON)])
-        return out
 
 
 def join(ways):
@@ -181,10 +184,13 @@ def area_of(p):
 
 
 class Towns:
-    """Населённые пункты: название, вес и поиск ближайшего."""
+    """Населённые пункты всех областей: название, вес и поиск ближайшего."""
 
-    def __init__(self, pois, border):
-        rank, self.all, had = {'city': 0, 'town': 1, 'village': 2, 'hamlet': 3}, [], set()
+    def __init__(self):
+        self.all, self.had, self.memo = [], set(), {}
+
+    def add(self, pois, border, R):
+        rank = {'city': 0, 'town': 1, 'village': 2, 'hamlet': 3}
         for e in pois:
             t = e['tags']
             if t.get('place') not in rank or not border.has(e):
@@ -196,17 +202,32 @@ class Towns:
             ky = ky if re.search('[а-яА-ЯңөүҢӨҮ]', ky) else ru
             ru, ky = R.get('rename', {}).get(ru, (ru, ky))
             x, y = xy(e)
-            if (ru, x // 3000, y // 3000) in had:
+            if any((ru, x // 3000 + i, y // 3000 + j) in self.had for i in (-1, 0, 1) for j in (-1, 0, 1)):
                 continue
-            had.add((ru, x // 3000, y // 3000))
-            self.all.append([ru, ky, rank[t['place']], x, y])
-        self.all.sort(key=lambda t: (t[2], math.hypot(t[3], t[4])))
-        self.memo, self.reach = {}, list(REACH.values())
+            self.had.add((ru, x // 3000, y // 3000))
+            r = rank[t['place']]
+            self.all.append([ru, ky, r, x, y] + ([R.get('reach', REACH[0])] if r == 0 else []))
+
+    def hubs(self):
+        """Главные города: они первыми в списке, поэтому и на карте подписываются первыми."""
+        out = []
+        for i, R in enumerate(REGIONS.values()):
+            for name, rad in R['towns']:
+                c = pos(*R['c'])
+                t = min((t for t in self.all if t[0] == name), key=lambda t: (t[2], math.hypot(t[3] - c[0], t[4] - c[1])), default=None)
+                if t:
+                    out.append([t[0], t[1], t[3], t[4], rad, i])
+                else:
+                    print('НЕТ В КАРТЕ:', name)
+        big = {(h[0], h[2], h[3]): h[4] for h in out}
+        self.all.sort(key=lambda t: (t[2], -big.get((t[0], t[3], t[4]), 0), math.hypot(t[3], t[4])))
+        self.memo = {}
+        return out
 
     def near(self, x, y):
         k = (x // 250, y // 250)
         if k not in self.memo:
-            self.memo[k] = min(range(len(self.all)), key=lambda i: math.hypot(self.all[i][3] - x, self.all[i][4] - y) / self.reach[self.all[i][2]], default=-1)
+            self.memo[k] = min(range(len(self.all)), key=lambda i: math.hypot(self.all[i][3] - x, self.all[i][4] - y) / (self.all[i][5:] or [REACH[self.all[i][2]]])[0], default=-1)
         return self.memo[k]
 
 
@@ -219,23 +240,20 @@ def details(blds, pois, dst, pair, towns):
     dump = lambda o, f: json.dump(o, open(os.path.join(dst, f), 'w'), ensure_ascii=False, separators=(',', ':'))
     low = {k.lower(): v for k, v in pair.items()}
     byky = {v[1].lower(): v for v in pair.values()}
-    tiles, streets, same = {}, {}, {}
+    homes, streets, same = {}, {}, {}
     for e in blds:
         if len(e.get('geometry', [])) < 4:
             continue
         t = e['tags']
-        pts = ring([((p['lon'] - LON0) * MLON, (LAT0 - p['lat']) * MLAT) for p in e['geometry']], .7)
+        pts = ring([pos(p['lat'], p['lon']) for p in e['geometry']], .7)
         x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
         y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         no = re.sub(r'\s+', ' ', t.get('addr:housenumber', '')).strip()[:9]
         if area_of(pts) < 22 and not no:
             continue
-        ix, iy = math.floor(cx / TILE), math.floor(cy / TILE)
-        tile = tiles.setdefault(f'{ix}_{iy}', {'b': [], 'n': []})
-        tile['b'].append(delta([(round((p[0] - ix * TILE) * 2), round((p[1] - iy * TILE) * 2)) for p in pts]))
-        if no:
-            tile['n'] += [no, round(cx - ix * TILE), round(cy - iy * TILE)]
+        big = TILES[0][1]
+        homes.setdefault((math.floor(cx / big), math.floor(cy / big)), []).append((pts, no, cx, cy))
         st = street(t.get('addr:street', ''))
         if no and st:
             n = pair.get(st) or low.get(st.lower()) or byky.get(short(st, True).lower()) or (short(st.translate(KY), False), short(st, True))
@@ -243,13 +261,23 @@ def details(blds, pois, dst, pair, towns):
             n = (f'{m[1]}-й мкр.', f'{m[1]}-кичирайон') if m else (n[0].replace('микрорайон', 'мкр.'), n[1].replace('микрорайон', 'кичирайону').replace('кичи району', 'кичирайону'))
             n = same.setdefault(re.sub(r'[- .]', '', n[0]).lower(), n)
             streets.setdefault((n, towns.near(cx, cy)), []).append((no, round(cx), round(cy)))
-    os.makedirs(os.path.join(dst, 'b'), exist_ok=True)
-    for f in glob.glob(os.path.join(dst, 'b', '*.json')):
-        os.remove(f)
-    for k, v in tiles.items():
-        dump(v, f'b/{k}.json')
+    tiles = {}
+    for list_ in homes.values():
+        d, T = TILES[len(list_) > DENSE]
+        for pts, no, cx, cy in list_:
+            ix, iy = math.floor(cx / T), math.floor(cy / T)
+            tile = tiles.setdefault((d, f'{ix}_{iy}'), {'b': [], 'n': []})
+            tile['b'].append(delta([(round((p[0] - ix * T) * 2), round((p[1] - iy * T) * 2)) for p in pts]))
+            if no:
+                tile['n'] += [no, round(cx - ix * T), round(cy - iy * T)]
+    for d, _ in TILES:
+        os.makedirs(os.path.join(dst, d), exist_ok=True)
+        for f in glob.glob(os.path.join(dst, d, '*.json')):
+            os.remove(f)
+    for (d, k), v in tiles.items():
+        dump(v, f'{d}/{k}.json')
     key = lambda h: (int(re.match(r'\d*', h[0]).group() or 0), h[0])
-    dump([[n[0], n[1], sum(([h[0], h[1], h[2]] for h in sorted(hs, key=key)), []), town] for (n, town), hs in sorted(streets.items())], 'addr.json')
+    dump([[n[0], n[1], sum(([h[0], h[1], h[2]] for h in sorted(hs, key=key)), [])] for (n, town), hs in sorted(streets.items())], 'addr.json')
 
     out, had = [], set()
     for e in pois:
@@ -275,24 +303,36 @@ def details(blds, pois, dst, pair, towns):
     out.sort(key=lambda p: (p[2], math.hypot(p[3], p[4])))
     dump({'kinds': KINDS, 'p': out}, 'places.json')
     kb = lambda pat: sum(os.path.getsize(f) for f in glob.glob(os.path.join(dst, pat))) // 1024
-    big = max((os.path.getsize(f) for f in glob.glob(os.path.join(dst, 'b', '*.json'))), default=0) // 1024
-    print(f'домов {sum(len(v["b"]) for v in tiles.values())} в {len(tiles)} плитках ({kb("b/*.json")} КБ, крупнейшая {big} КБ), адресов {sum(map(len, streets.values()))}, мест {len(out)}, адреса {kb("addr.json")} КБ, места {kb("places.json")} КБ')
-    return sorted(tiles)
+    big = max((os.path.getsize(f) for f in glob.glob(os.path.join(dst, '[bc]', '*.json'))), default=0) // 1024
+    print(f'домов {sum(len(v["b"]) for v in tiles.values())} в {len(tiles)} плитках ({kb("[bc]/*.json")} КБ, крупнейшая {big} КБ), адресов {sum(map(len, streets.values()))}, мест {len(out)}, адреса {kb("addr.json")} КБ, места {kb("places.json")} КБ')
+    return [[d, T, sorted(k for e, k in tiles if e == d)] for d, T in TILES]
 
 
-def main(rid, src, data):
-    dst = os.path.join(data, rid)
+def main(src, dst):
     os.makedirs(dst, exist_ok=True)
-    border = Border(src)
-    raw, stamp = load(src, 'roads_*.json')
-    ways = {}
-    for e in raw:
-        t = e.get('tags', {})
-        if e['type'] == 'way' and t.get('access') not in ('no', 'private') and t.get('motor_vehicle') not in ('no', 'private') and t.get('area') != 'yes' and any(border.has(p) for p in e['geometry']):
-            ways[e['id']] = e
-    blds = [e for e in load(src, 'b_*.json')[0] if e['type'] == 'way' and e.get('geometry') and border.has(e['geometry'][0])]
-    pois = [e for e in load(src, 'poi_*.json')[0] if e.get('tags') and border.has(e.get('center', e) if 'lat' in e.get('center', e) else {'lat': 0, 'lon': 0})]
-    towns = Towns([e for e in pois if e['type'] == 'node'], border)
+    ways, blds, pois, areas, stamp, towns = {}, {}, {}, {}, '', Towns()
+    for rid, R in REGIONS.items():
+        box = os.path.join(src, rid)
+        border = Border(box)
+        raw, st = load(box, 'roads_*.json')
+        stamp = max(stamp, st)
+        n = len(ways), len(blds), len(pois)
+        for e in raw:
+            t = e.get('tags', {})
+            if e['type'] == 'way' and t.get('access') not in ('no', 'private') and t.get('motor_vehicle') not in ('no', 'private') and t.get('area') != 'yes' and (t.get('name') in THROUGH or any(border.has(p) for p in e['geometry'])):
+                ways[e['id']] = e
+        for e in load(box, 'b_*.json')[0]:
+            if e['type'] == 'way' and e.get('geometry') and border.has(e['geometry'][0]):
+                blds[e['id']] = e
+        found = [e for e in load(box, 'poi_*.json')[0] if e.get('tags') and 'lat' in e.get('center', e) and border.has(e.get('center', e))]
+        pois.update({(e['type'], e['id']): e for e in found})
+        towns.add([e for e in found if e['type'] == 'node'], border, R)
+        # Мелкие парки и пруды показываем только в столице: в сёлах это лужи и дворы.
+        # Озеро может попасть в выгрузки двух областей, поэтому помним обе границы.
+        for e in load(box, 'area_*.json')[0]:
+            areas.setdefault((e['type'], e['id']), (e, 2500 if rid == 'bishkek' else 12000, []))[2].append(border)
+        print(f'{rid}: улиц {len(ways) - n[0]}, домов {len(blds) - n[1]}, мест {len(pois) - n[2]}')
+    blds, pois, hubs = list(blds.values()), list(pois.values()), towns.hubs()
 
     # Где застройка: рядом много домов или жилых улиц. Вне её дорога считается загородной, по ней едут быстрее.
     G, crowd = 250, collections.Counter()
@@ -404,12 +444,12 @@ def main(rid, src, data):
             out.append([c, pair.get(t.get('name'), -1), int(is_one) + 2 * far, line[0]] + [b - a for a, b in zip(line, line[1:])])
 
     water, parks, rail = [], [], []
-    for e in load(src, 'area_*.json')[0]:
+    for e, small, borders in areas.values():
         t = e.get('tags', {})
         rings = [e['geometry']] if 'geometry' in e else [[{'lon': x, 'lat': y} for x, y in r] for r in join([[(p['lon'], p['lat']) for p in m['geometry']] for m in e.get('members', []) if m.get('role') == 'outer' and m.get('geometry')])]
         for g in rings:
             g = [p for p in g if p]
-            if not any(border.has(p) for p in g[::max(1, len(g) // 40)]):
+            if not any(b.has(p) for b in borders for p in g[::max(1, len(g) // 40)]):
                 continue
             pts = [xy(p) for p in g]
             if t.get('railway'):
@@ -418,36 +458,19 @@ def main(rid, src, data):
             if len(pts) < 4 or pts[0] != pts[-1]:
                 continue
             size_ = area_of(pts[:-1])
-            if size_ < (2500 if t.get('leisure') or rid == 'bishkek' else 12000):
+            if size_ < (2500 if t.get('leisure') else small):
                 continue
             tol = 5 if size_ < 1e6 else 14
             mid = len(pts) // 2
             (water if t.get('natural') == 'water' else parks).append(delta(simplify(pts[:mid + 1], tol)[:-1] + simplify(pts[mid:], tol)))
-    places = [[r, k, kind, *xy({'lat': la, 'lon': lo})] for r, k, kind, la, lo in R['places']]
+    places = [[r, k, kind, *xy({'lat': la, 'lon': lo})] for R in REGIONS.values() for r, k, kind, la, lo in R['places']]
     tiles = details(blds, pois, dst, full, towns)
     f = os.path.join(dst, 'map.json')
-    json.dump({'src': f'osm {rid} ' + stamp[:10], 'date': stamp[:10], 'names': names, 'nodes': delta(nodes), 'ways': out, 'water': water, 'parks': parks, 'rail': rail, 'places': places, 'towns': towns.all, 'tile': TILE, 'tiles': tiles}, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{rid}: {len(out)} улиц, {len(nodes)} узлов, {len(names)} названий, сёл и городов {len(towns.all)}, парков {len(parks)}, воды {len(water)}, {os.path.getsize(f) // 1024} КБ, данные от {stamp[:10]}')
+    areas = [{'n': R['n'], 'area': R['area'], 'code': R['code'], **({'alias': R['alias']} if 'alias' in R else {})} for R in REGIONS.values()]
+    json.dump({'src': 'osm kg ' + stamp[:10], 'date': stamp[:10], 'names': names, 'nodes': delta(nodes), 'ways': out, 'water': water, 'parks': parks, 'rail': rail, 'places': places, 'towns': towns.all, 'hubs': hubs, 'areas': areas, 'tiles': tiles}, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
+    print(f'{len(out)} улиц, {len(nodes)} узлов, {len(names)} названий, сёл и городов {len(towns.all)}, главных {len(hubs)}, парков {len(parks)}, воды {len(water)}, {os.path.getsize(f) // 1024} КБ, данные от {stamp[:10]}')
     print('не связаны с основной сетью:', lost.most_common(12))
-    regions(rid, towns, border, os.path.getsize(f) // 1024)
-
-
-def regions(rid, towns, border, kb):
-    """Обновляет js/regions.js, не трогая остальные области."""
-    f = os.path.join(HERE, '..', 'js', 'regions.js')
-    head = '// Собирает tools/build_map.py: области, их главные города (широта, долгота, радиус в метрах) и грубые границы.\nexport const REGIONS = '
-    old = {r['id']: r for r in json.loads(open(f).read()[len(head):].rstrip().rstrip(';'))} if os.path.exists(f) else {}
-    list_ = []
-    for name, rad in R['towns']:
-        t = next((t for t in towns.all if t[0] == name), None)
-        if not t:
-            print('НЕТ В КАРТЕ:', name)
-            continue
-        list_.append([t[0], t[1], round(LAT0 - t[4] / MLAT, 4), round(LON0 + t[3] / MLON, 4), rad])
-    old[rid] = {'id': rid, 'n': R['n'], 'sub': R['sub'], 'area': R['area'], **({'alias': R['alias']} if 'alias' in R else {}), 'code': R['code'], 'kb': kb, 'c': R['c'], 'towns': list_, 'edge': border.rough() or R['edge']}
-    rows = ',\n'.join('  ' + json.dumps(old[k], ensure_ascii=False) for k in REGIONS if k in old)
-    open(f, 'w').write(head + '[\n' + rows + '\n];\n')
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:3])

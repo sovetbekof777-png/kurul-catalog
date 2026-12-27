@@ -1,8 +1,7 @@
-import { loadCity, loadExtras, city, toXY, setHub, hubAt, regionAt } from './geo.js';
-import { REGIONS } from './regions.js';
+import { loadCity, loadExtras, city, toXY, onMap, nameAt, withTown } from './geo.js';
 import { CityMap } from './map.js';
 import * as store from './store.js';
-import { seed, step, dayKey, gather, moveMe, orderOf } from './sim.js';
+import { seed, step, dayKey, isActive } from './sim.js';
 import { setLang, lang, t, pick } from './i18n.js';
 import { mount, ic, toast, untoast } from './ui.js';
 import passenger, { current } from './passenger.js';
@@ -18,8 +17,9 @@ const EASE = 'cubic-bezier(.32,.72,0,1)', stack = [];
 const root = document.documentElement, HIST = self === top;
 // Три приложения на одном коде. Какое открыто, написано на странице: index.html, driver/index.html, dispatcher/index.html.
 const APPS = { passenger: './', driver: 'driver/', dispatcher: 'dispatcher/' };
-let map, mode = modes[root.dataset.app] || passenger, lastKey = '', ready = false, going = false;
-setLang(store.ui.get().lang ?? 0);
+let map, mode = modes[root.dataset.app] || passenger, lastKey = '', ready = false;
+// Пока человек не выбрал язык сам, берём язык телефона.
+setLang(store.ui.get().lang ?? (/^ky/i.test(navigator.language || '') ? 1 : 0));
 if (mode !== passenger) $('spname').textContent = t(mode.name);
 
 const move = (el, frames, ms = 380) => el.animate(frames, { duration: calm.matches ? 0 : ms, easing: EASE });
@@ -35,7 +35,7 @@ const A = {
   },
   // Сообщаем карте, какая её часть закрыта панелью.
   layout() {
-    if (!map) return; const w = wide.matches, h = sheet.offsetHeight; app.dataset.low = !w && innerHeight - h < 250 ? '1' : ''; if (app.dataset.full !== '1' || w) map.setPad(w ? { l: sheet.offsetWidth + 16, t: 0, r: 0, b: 0 } : { l: 0, r: 0, t: 60, b: Math.max(0, h - 20) });
+    if (!map) return; const w = wide.matches, h = sheet.offsetHeight; app.dataset.low = !w && innerHeight - h < 250 ? '1' : ''; if (app.dataset.full !== '1' || w) map.setPad(w ? { l: sheet.offsetWidth + 16, t: 0, r: 0, b: 0 } : { l: 0, r: 0, t: mode === dispatcher ? 112 : 60, b: Math.max(0, h - 20) });
     const [x, y] = map.mid(); pin.style.transform = `translate(${x}px,${y}px)`; app.style.setProperty('--sheet', (w ? 0 : h) + 'px');
   },
   open(name, arg) {
@@ -61,26 +61,15 @@ const A = {
   theme() { const p = store.ui.get().theme || 'light', dark = p === 'dark' || (p === 'auto' && night.matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; tint(); map?.use(dark ? 'dark' : 'light', lang()); },
   lang(l) { setLang(l); store.ui.set({ lang: l }); this.theme(); stack.forEach(p => { p.body._html = null; draw(p); }); this.refresh(); },
   buzz(p) { if (store.ui.get().vib !== false) try { navigator.vibrate?.(p); } catch {} },
-  // Где человек: если это другая область, открываем её карту.
+  // Где человек. quiet: спросили сами при запуске, поэтому об отказе молчим.
   find(quiet) {
-    navigator.geolocation.getCurrentPosition(async p => { const { latitude: a, longitude: b } = p.coords, r = regionAt(a, b); if (!r) return quiet || toast(t('geoFar')); if (quiet ? r.id !== city.id : (r.id !== city.id || city.hubs[r.town] !== city.hub) && !await this.goCity(r.id, r.town, true)) return; const q = toXY(a, b); setHub(r.town); store.ui.set({ town: r.town }); this.closeAll(); mode.here?.(q); this.refresh(); if (!quiet) toast(t('movedTo').replace('{n}', pick(city.hub.n))); }, () => quiet || toast(t('geoFail')), { enableHighAccuracy: true, timeout: 9000 });
+    navigator.geolocation.getCurrentPosition(p => { const q = toXY(p.coords.latitude, p.coords.longitude); if (!onMap(q.x, q.y)) return quiet || toast(t('geoFar')); mode.here?.(q, quiet); this.refresh(); }, () => quiet || toast(t('geoFail')), { enableHighAccuracy: true, timeout: 9000 });
   },
-  // Другой город. В своей области карта просто переезжает, для другой загружаются её улицы.
-  async goCity(id, town, still) {
-    if (going) return false; const s = store.get(), far = id !== city.id;
-    if ((mode === passenger && current(s)) || (mode === driver && orderOf(s, 'me'))) { toast(t(mode === passenger ? 'hasOrder' : 'endFirst')); return false; }
-    if (far) {
-      going = true; const me = s.drivers.me; if (s.me.online) store.commit(s => { s.me.online = false; });
-      cover(true, `${t('opening')}: ${pick(REGIONS.find(r => r.id === id).towns[town])}`);
-      try { await openCity(id, town, { ins: me.ins, rating: me.rating, votes: me.votes }); } catch (e) { console.error(e); going = false; cover(false); toast(t('noMap')); return false; }
-      map.renew(); going = false;
-    } else setHub(town);
-    store.ui.set({ region: id, town }); store.commit(s => { gather(s, city.hub); if (mode === driver) moveMe(s); });
-    for (const m of Object.values(modes)) m.moved?.(far); lastKey = ''; this.closeAll(); this.refresh(); mode.enter(far); if (far) { cover(false); extras(); } else if (!still && mode !== passenger) toast(pick(city.hub.n)); return true;
-  },
+  // Город не спрашиваем: первый раз просим показать место, а дальше определяем сами, если это разрешили.
+  autoFind() { if (!this.canLocate || !mode.here) return; if (!store.ui.get().geo) { store.ui.set({ geo: 1 }); return this.find(true); } navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') this.find(true); }).catch(() => {}); },
   // Имя из профиля получает и тестовый водитель, за которого играет человек.
   synced() { store.commit(meName); this.refresh(); },
-  reset() { store.dropPhotos(); store.forget(REGIONS.map(r => r.id)); store.ui.set({ user: null, name: '', prefs: null, ...Object.fromEntries(REGIONS.flatMap(r => ['draft', 'recent', 'addr'].map(k => [r.id === 'bishkek' ? k : k + '.' + r.id, null]))) }); store.replace(meName(seed())); location.replace(location.pathname); },
+  reset() { store.dropPhotos(); store.ui.set({ user: null, name: '', prefs: null, geo: null, draft: null, recent: null, addr: null }); store.replace(meName(seed())); location.replace(location.pathname); },
   async share(text) { try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { toast(t('noShare')); } },
 };
 const sideView = s => (hover.matches ? `<div class="zoom"><button type="button" data-act="zin" aria-label="${t('zoomIn')}">${ic('plus')}</button><button type="button" data-act="zout" aria-label="${t('zoomOut')}">${ic('minus')}</button></div>` : '') + (mode.locate?.(s) ? `<button type="button" class="fab" data-act="locate" aria-label="${t('myPlace')}">${ic('here')}</button>` : '');
@@ -121,30 +110,38 @@ panel.addEventListener('touchmove', e => { if (document.activeElement?.id === 'q
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end); g.addEventListener('click', () => { if (Math.abs(dy) < 6 && !mode.full?.()) fold(!app.dataset.fold); }); }
 
 const meName = s => { const n = user()?.name, me = s.drivers.me; me.n = n ? [n, n] : ['Азамат', 'Азамат']; return s; };
-// Заставка: логотип, полоса загрузки и подпись.
-function cover(on, text = '') { $('sptext').textContent = text; if (on) $('splash').hidden = false; $('splash').classList.toggle('off', !on); if (!on) setTimeout(() => { if ($('splash').classList.contains('off')) $('splash').hidden = true; }, 450); }
-// Улицы области, её водители и заказы.
-async function openCity(id, town = 0, me) {
-  const prog = document.querySelector('.load i'), size = REGIONS.find(r => r.id === id).kb * 11; prog.style.width = '4%'; await loadCity(id, n => { prog.style.width = Math.min(96, 4 + n / size) + '%'; }); prog.style.width = '100%';
-  setHub(town); let s = store.load(id); const fresh = !s || s.v !== 1; if (fresh) s = seed(); else if (s.src !== city.src || s.day !== dayKey()) s = seed(s); if (me) Object.assign(s.drivers.me, me); store.replace(meName(s));
-  // Чтобы область открывалась без интернета, её файлы откладывает service worker.
-  if (HIST) navigator.serviceWorker?.ready.then(r => r.active?.postMessage({ keep: id })).catch(() => {});
+// Карта готова: убираем заставку.
+function cover() { $('splash').classList.add('off'); setTimeout(() => { $('splash').hidden = true; }, 450); }
+// Прежде у каждой области была своя карта. Один раз переносим оттуда поездки, адреса и страховку в общие координаты.
+const WAS = { bishkek: [42.8746, 74.6036], osh: [40.5283, 72.7985], manas: [40.9333, 72.995], ik: [42.4907, 78.3936] };
+function carry() {
+  const u = store.ui.get(), ui = { one: 1 }; if (u.one) return {}; const old = { no: 0, orders: [], me: null }, addr = {}, more = [], recent = []; let from = null;
+  for (const [id, [la, lo]] of Object.entries(WAS)) {
+    const k = id === 'bishkek' ? '' : '.' + id, s = store.old('baram.v1' + k), here = id === (u.region || 'bishkek'), a = u['addr' + k] || {};
+    const at = p => { if (!p) return p; const q = toXY(la - p.y / 111132, lo + p.x / (111320 * Math.cos(la * Math.PI / 180))), x = Math.round(q.x), y = Math.round(q.y); return { ...p, x, y, n: p.n && withTown(p.n, x, y) }; };
+    for (const o of s?.orders || []) if (o.src === 'me' && !isActive(o)) old.orders.push({ ...o, id: 'o' + k + o.no, closed: true, from: at(o.from), to: at(o.to) });
+    if (s) { old.no = Math.max(old.no, s.no); if (here || !old.me) old.me = s.drivers.me; }
+    for (const f of ['home', 'work']) if (a[f] && (here || !addr[f])) addr[f] = at(a[f]);
+    more.push(...(a.more || []).map(at)); recent.push(...(u['recent' + k] || []).map(at)); if (here) { from = at(u['draft' + k]?.from); if (!from && k) { const c = at({ x: 0, y: 0 }); from = { ...c, n: nameAt(c.x, c.y) }; } }
+    if (k) ui['addr' + k] = ui['recent' + k] = ui['draft' + k] = undefined;
+  }
+  if (more.length) addr.more = more.slice(0, 12); old.orders.sort((a, b) => a.t.created - b.t.created);
+  Object.assign(ui, { region: undefined, town: undefined, addr, recent: recent.slice(0, 6), draft: from ? { screen: 'home', from } : null });
+  return { ui, from, old: old.me && { ...old, drivers: { me: old.me } } };
+}
+// Улицы страны, водители и заказы.
+async function openMap() {
+  const prog = document.querySelector('.load i'), size = 42e3; prog.style.width = '4%'; await loadCity(n => { prog.style.width = Math.min(96, 4 + n / size) + '%'; }); prog.style.width = '100%';
+  const was = carry(); let s = store.load(); if (!s || s.v !== 2) s = seed(was.old, was.from || store.ui.get().draft?.from); else if (s.src !== city.src || s.day !== dayKey()) s = seed(s, s.drivers.me);
+  store.replace(meName(s)); if (was.ui) { store.ui.set(was.ui); store.drop(Object.keys(WAS).map(id => 'baram.v1' + (id === 'bishkek' ? '' : '.' + id))); }
+  // Чтобы приложение открывалось без интернета, карту откладывает service worker.
+  if (HIST) navigator.serviceWorker?.ready.then(r => r.active?.postMessage({ keep: 'map' })).catch(() => {});
 }
 const extras = () => loadExtras().then(() => { map.dirty = true; mode.named?.(); A.refresh(); }).catch(() => {});
-// Первый запуск: язык и город. Карту грузим только выбранной области.
-function hello() {
-  return new Promise(done => {
-    const box = document.createElement('div'); box.id = 'hello'; $('splash').classList.add('ask'); $('splash').append(box);
-    const draw = () => { if (mode !== passenger) $('spname').textContent = t(mode.name); box.innerHTML = `<div class="hl" role="radiogroup" aria-label="${t('language')}">${['Русский', 'Кыргызча'].map((n, i) => `<button type="button" role="radio" aria-checked="${lang() === i}" data-l="${i}">${n}</button>`).join('')}</div><h1>${t({ passenger: 'cityT', driver: 'cityDrv', dispatcher: 'cityDisp' }[mode.name])}</h1><div class="hc">${REGIONS.map(r => `<button type="button" data-r="${r.id}"><span><b>${pick(r.n)}</b><small>${pick(r.sub)}</small></span>${ic('go')}</button>`).join('')}</div>${A.canLocate ? `<button type="button" class="hg" data-g>${ic('here')}${t('geoAuto')}</button>` : ''}`; };
-    const end = (id, town = 0) => { box.remove(); $('splash').classList.remove('ask'); store.ui.set({ region: id, town, lang: lang() }); done([id, town]); };
-    box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { setLang(+b.dataset.l); draw(); } else if (b.dataset.r) end(b.dataset.r); else navigator.geolocation.getCurrentPosition(p => { const r = regionAt(p.coords.latitude, p.coords.longitude); r ? end(r.id, r.town) : toast(t('geoFar')); }, () => toast(t('geoFail')), { timeout: 9000 }); }); draw();
-  });
-}
 
 async function boot() {
-  const bar = $('sptext'), u = store.ui.get(); let id = REGIONS.some(r => r.id === u.region) ? u.region : store.peek('bishkek') ? 'bishkek' : null, town = u.town || 0;
-  if (!id) [id, town] = await hello();
-  try { await openCity(id, town); await Promise.all([document.fonts?.load('500 13px "Golos Text"', 'Жңөү'), document.fonts?.load('600 13px "Golos Text"', 'Жң1')]).catch(() => {}); }
+  const bar = $('sptext');
+  try { await openMap(); await Promise.all([document.fonts?.load('500 13px "Golos Text"', 'Жңөү'), document.fonts?.load('600 13px "Golos Text"', 'Жң1')]).catch(() => {}); }
   catch (err) { console.error(err); bar.textContent = t('loadFail'); const b = $('spbtn'); b.hidden = false; b.textContent = t('reload'); b.onclick = () => location.reload(); return; }
   map = new CityMap($('map')); A.theme(); night.addEventListener('change', () => A.theme());
   map.onDrag = () => { mode.lift(); if (mode.pinOn?.()) pin.classList.add('up'); }; map.onRest = u => { pin.classList.remove('up'); mode.rest?.(u); };
@@ -153,9 +150,9 @@ async function boot() {
   try { if (HIST) history.replaceState({ d: 0 }, ''); } catch {}
   ready = true;
   store.subscribe(() => A.refresh()); wide.addEventListener('change', () => { inert(); A.refresh(); mode.enter(); }); new ResizeObserver(() => A.layout()).observe(sheet);
-  A.refresh(); map.settle = () => A.layout(); mode.enter(true); cover(false); extras();
+  A.refresh(); map.settle = () => A.layout(); mode.enter(true); cover(); extras(); A.autoFind();
   let was = current(store.get())?.st; setInterval(() => {
-    if (going) return; store.commit(s => step(s)); const s = store.get(), now = Date.now(), it = stack.at(-1), st = current(s)?.st; mode.live?.(panel, s, now); it?.p.live?.(it.body, s, now, it.arg);
+    store.commit(s => step(s), true); const s = store.get(), now = Date.now(), it = stack.at(-1), st = current(s)?.st; mode.live?.(panel, s, now); it?.p.live?.(it.body, s, now, it.arg);
     if (st !== was) { was = st; if (mode !== passenger) return; if (st === 'waiting') { A.buzz([180, 90, 180]); if (stack.length) toast(t('waiting')); } if (st === 'going') A.buzz(60); }
   }, 400);
 }

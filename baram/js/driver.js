@@ -1,7 +1,7 @@
 import { t, pick, esc, som, num, dist, mins, hm, dmy, tripsWord } from './i18n.js';
 import { route, along, city } from './geo.js';
 import * as store from './store.js';
-import { offerFor, orderOf, accept, arrive, start, finish, release, posOf, progress, doneToday, dayKey, OFFER_MS, FEE } from './sim.js';
+import { offerFor, moveMe, orderOf, accept, arrive, start, finish, release, posOf, progress, doneToday, dayKey, OFFER_MS, FEE, FAR } from './sim.js';
 import { ic, star, btn, line, group, way, plate, look, carPic, carName, avatar, live, toast } from './ui.js';
 import { prefText, unread } from './passenger.js';
 import { user, face } from './account.js';
@@ -16,7 +16,13 @@ const wish = o => { const x = prefText(o); return x ? `<p class="noteb">${ic('ch
 export default {
   name: 'driver',
   init(m, a) { map = m; app = a; },
-  moved() { ap = {}; shown = ''; v.photo = null; }, enter() { touched = -1e9; camera(true); }, lift() { touched = performance.now(); }, refit() { camera(true); }, locate: () => true,
+  enter(first) {
+    // Без геолокации тестовый водитель ждёт там, где последний раз заказывали такси с этого телефона.
+    const s = store.get(), me = s.drivers.me, p = store.ui.get().draft?.from; if (first && p && !s.me.online && Math.hypot(me.x - p.x, me.y - p.y) > FAR) store.commit(s => moveMe(s, p));
+    touched = -1e9; camera(true);
+  },
+  // Машина стоит там, где телефон водителя.
+  here(q) { store.commit(s => moveMe(s, q)); ap = {}; camera(true); }, lift() { touched = performance.now(); }, refit() { camera(true); }, locate: () => true,
   key(s) { const o = orderOf(s, 'me'), of = offerFor(s, 'me'), p = paid(s); return of ? 'of' + of.id : o ? o.id + o.st : p ? 'pay' : s.me.online ? 'on' : 'off'; },
   float(s) {
     const o = orderOf(s, 'me'), { sum, fee } = earned(s), m = `<button type="button" class="fab" data-act="menu" aria-label="${t('menu')}">${ic('menu')}</button>`;
@@ -32,8 +38,8 @@ export default {
     }
     if (p) return `<div class="fin"><p class="mut">${t('take')}</p><p class="sum">${som(p.price)}</p></div>${way(p)}${btn('paid', t('nextOrder'), 'main')}`;
     const sw = `<div class="seg" role="radiogroup" aria-label="${t('status')}"><button type="button" role="radio" aria-checked="${!on}" data-act="busy">${t('busy')}</button><button type="button" role="radio" aria-checked="${on}" data-act="online">${t('online')}</button></div>`, { l, fee, sum } = earned(s);
-    const ins = ['none', 'bad'].includes(me.ins.st) ? group(line({ act: 'open', id: 'docs', icon: 'camera', title: t(me.ins.st === 'bad' ? 'insBadMsg' : 'insNoneMsg'), sub: t('insNeed'), cls: 'hot' })) : '', job = on ? '' : `<div class="job">${group(line({ act: 'open', id: 'city', icon: 'town', title: t('cityJob'), end: esc(pick(city.hub.n)) }))}</div>`;
-    return `${sw}<div class="hd"><h1>${t(on ? 'waitTitle' : 'offTitle')}</h1><p class="mut">${t(on ? 'waitSub' : 'offSub')}</p></div>${on ? '<div class="wait"><i></i></div>' : ''}<div class="fold"><div><div class="trio"><button type="button" data-act="open" data-id="money"><b>${som(sum - fee)}</b><small>${t('net')}</small></button><div><b>${l.length}</b><small>${t('ridesN')}</small></div><div><b>${me.rating.toFixed(2).replace('.', ',')}</b><small>${t('ratingW')}</small></div></div>${ins}${job}</div></div>${on ? '' : btn('online', t('goOnline'), 'main')}`;
+    const ins = ['none', 'bad'].includes(me.ins.st) ? group(line({ act: 'open', id: 'docs', icon: 'camera', title: t(me.ins.st === 'bad' ? 'insBadMsg' : 'insNoneMsg'), sub: t('insNeed'), cls: 'hot' })) : '';
+    return `${sw}<div class="hd"><h1>${t(on ? 'waitTitle' : 'offTitle')}</h1><p class="mut">${t(on ? 'waitSub' : 'offSub')}</p></div>${on ? '<div class="wait"><i></i></div>' : ''}<div class="fold"><div><div class="trio"><button type="button" data-act="open" data-id="money"><b>${som(sum - fee)}</b><small>${t('net')}</small></button><div><b>${l.length}</b><small>${t('ridesN')}</small></div><div><b>${me.rating.toFixed(2).replace('.', ',')}</b><small>${t('ratingW')}</small></div></div>${ins}</div></div>${on ? '' : btn('online', t('goOnline'), 'main')}`;
   },
   live(root, s, now) {
     const o = orderOf(s, 'me'), of = offerFor(s, 'me', now), k = (o?.id || '') + (o?.st || '') + (of?.id || ''); if (k !== shown) { const was = shown; shown = k; if (app.mode === 'driver') { camera(true); if (of && was !== k) app.buzz([120, 80, 120]); } }
@@ -62,7 +68,7 @@ export default {
     else if (a === 'at') doIt((s, o) => arrive(o)); else if (a === 'go') doIt((s, o) => start(o)); else if (a === 'end') doIt((s, o) => { finish(s, o); o.paid = false; });
     else if (a === 'refuse') { if (await app.ask({ title: t('refuseAsk'), text: t('refuseText'), yes: t('refuse'), no: t('back'), kind: 'dark' })) doIt((s, o) => { if (o.st === 'trip') return; release(s, o); o.st = 'search'; o.declined.push('me'); delete o.approach; o.t.created = Date.now(); s.me.nextOffer = Date.now() + 6000; }); }
     else if (a === 'paid') { store.commit(s => { const p = paid(s); if (!p) return false; p.paid = true; s.me.nextOffer = Date.now() + 3500; }); app.refresh(); }
-    else if (a === 'locate') { touched = -1e9; camera(true); }
+    else if (a === 'locate') { touched = -1e9; camera(true); if (app.canLocate && !orderOf(store.get(), 'me')) app.find(); }
   },
   pages: {
     money: { title: 'tabMoney', view: (_, s) => money(s) },

@@ -1,14 +1,11 @@
 import { t, esc, pick } from './i18n.js';
 import { ICONS } from './icons.js';
-import { city } from './geo.js';
 
 export const ic = n => `<svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><path d="${ICONS[n] || ICONS.pin}"/></svg>`;
 export const star = on => `<svg class="ic star${on ? ' on' : ''}" viewBox="0 0 256 256" aria-hidden="true"><path d="${ICONS.star}"/></svg>`;
 export const rate = n => `<span class="rt">${star(true)}${n.toFixed(2).replace('.', ',')}</span>`;
 export const plate = p => { const m = p.split(' '); return `<span class="plate"><i>${esc(m[0])}</i><i>KG</i><b>${esc(m[2])} ${esc(m[3])}</b></span>`; };
 export const btn = (act, label, cls = '', extra = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${extra}>${label}</button>`;
-// Город, который сейчас открыт. Нажатие ведёт к списку городов.
-export const chip = () => `<button type="button" class="chip" data-act="open" data-id="city" aria-label="${t('cityW')}: ${esc(pick(city.hub.n))}">${esc(pick(city.hub.n))}${ic('down')}</button>`;
 export const round = (act, icon, label, extra = '') => `<button type="button" class="act" data-act="${act}" ${extra}><i>${ic(icon)}</i><span>${label}</span></button>`;
 // Строка списка: иконка, название, пояснение и то, что справа.
 export const line = ({ act, id, arg, icon, img, title, sub, end, go = true, cls = '', extra = '' }) => `<button type="button" class="ln ${cls}" data-act="${act}" ${id != null ? `data-id="${esc(id)}"` : ''} ${arg != null ? `data-arg="${esc(arg)}"` : ''} ${extra}>${img || (icon ? `<i>${ic(icon)}</i>` : '')}<span class="tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${end ? `<span class="end">${end}</span>` : ''}${go ? `<em>${ic('go')}</em>` : ''}</button>`;
